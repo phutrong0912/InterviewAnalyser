@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
-  Mic, MicOff, Video, VideoOff, Play, Square, ArrowRight, Timer, Keyboard,
+  Mic, MicOff, Video, VideoOff, Play, ArrowRight, Timer, Keyboard,
   Volume2, AlertCircle, CheckCircle2, ListChecks, MessageSquareText, Sparkles,
-  RotateCcw, Home as HomeIcon, Gauge, PauseCircle,
+  RotateCcw, Home as HomeIcon, Gauge, FlipHorizontal2,
 } from 'lucide-react'
 import { scoreTone, formatTimecode, formatDuration } from '../utils'
 import {
@@ -39,12 +39,82 @@ function DevicePill({ ok, icon: Icon, label, detail }) {
   )
 }
 
+function MediaControlBar({ camEnabled, micEnabled, mirrored, camDisabled, micDisabled, onToggleCam, onToggleMic, onToggleMirror }) {
+  return (
+    <div
+      className="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-2.5 py-2 rounded-full border"
+      style={{
+        background: 'rgba(10, 6, 8, .78)',
+        backdropFilter: 'blur(14px)',
+        WebkitBackdropFilter: 'blur(14px)',
+        borderColor: 'rgba(255, 255, 255, .14)',
+        boxShadow: '0 10px 28px rgba(0, 0, 0, .55)',
+      }}
+      role="toolbar"
+      aria-label="Camera and microphone controls"
+    >
+      <button
+        type="button"
+        onClick={onToggleCam}
+        disabled={camDisabled}
+        aria-pressed={!camEnabled}
+        aria-label={camEnabled ? 'Turn off camera' : 'Turn on camera'}
+        title={camEnabled ? 'Turn off camera' : 'Turn on camera'}
+        className={`inline-flex items-center gap-1.5 h-10 px-3.5 rounded-full text-[12.5px] font-semibold transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+          camEnabled
+            ? 'bg-white/10 text-[#f6efe6] hover:bg-white/20'
+            : 'bg-[#ef6a5f] text-[#1a0705] hover:brightness-105'
+        }`}
+      >
+        {camEnabled ? <Video size={15} aria-hidden /> : <VideoOff size={15} aria-hidden />}
+        <span>{camEnabled ? 'Cam on' : 'Cam off'}</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={onToggleMic}
+        disabled={micDisabled}
+        aria-pressed={!micEnabled}
+        aria-label={micEnabled ? 'Mute microphone' : 'Unmute microphone'}
+        title={micEnabled ? 'Mute microphone' : 'Unmute microphone'}
+        className={`inline-flex items-center gap-1.5 h-10 px-3.5 rounded-full text-[12.5px] font-semibold transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
+          micEnabled
+            ? 'bg-white/10 text-[#f6efe6] hover:bg-white/20'
+            : 'bg-[#ef6a5f] text-[#1a0705] hover:brightness-105'
+        }`}
+      >
+        {micEnabled ? <Mic size={15} aria-hidden /> : <MicOff size={15} aria-hidden />}
+        <span>{micEnabled ? 'Mic on' : 'Muted'}</span>
+      </button>
+
+      <button
+        type="button"
+        onClick={onToggleMirror}
+        disabled={!camEnabled || camDisabled}
+        aria-pressed={mirrored}
+        aria-label={mirrored ? 'Disable mirror preview' : 'Enable mirror preview'}
+        title={mirrored ? 'Mirrored view (click to flip)' : 'Unmirrored view (click to mirror)'}
+        className={`inline-flex items-center justify-center w-10 h-10 rounded-full transition-all cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
+          mirrored
+            ? 'bg-[var(--accent-bg)] text-[#f6efe6] border border-[var(--accent)]/50 hover:bg-[var(--accent)]/30'
+            : 'bg-white/10 text-[#d6c9bc] hover:bg-white/20'
+        }`}
+      >
+        <FlipHorizontal2 size={15} aria-hidden />
+      </button>
+    </div>
+  )
+}
+
 function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, error }) {
   const [totalQuestions, setTotalQuestions] = useState(6)
   const [categories, setCategories] = useState([])
   const [difficulty, setDifficulty] = useState('')
   const [answerSeconds, setAnswerSeconds] = useState(QUESTION_SECONDS)
   const [recordAudio, setRecordAudio] = useState(true)
+  const [camEnabled, setCamEnabled] = useState(true)
+  const [micEnabled, setMicEnabled] = useState(true)
+  const [mirrored, setMirrored] = useState(true)
   const selected = categories.filter((category) => dataset?.categories.includes(category))
   const filters = dataset?.filters || []
   const available = filters.filter((q) => (!selected.length || selected.includes(q.category))
@@ -65,7 +135,10 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
       const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
       if (signal.aborted) { s.getTracks().forEach((track) => track.stop()); return }
       streamRef.current = s
-      if (videoRef.current) videoRef.current.srcObject = s
+      if (videoRef.current) {
+        videoRef.current.srcObject = s
+        videoRef.current.play?.().catch(() => {})
+      }
       setCamState('ok')
       setMicState('ok')
     } catch {
@@ -83,6 +156,15 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
     }
   }, [probe])
 
+  // Sync setup cam/mic toggles onto live tracks immediately
+  useEffect(() => {
+    streamRef.current?.getVideoTracks().forEach((t) => { t.enabled = camEnabled })
+  }, [camEnabled, camState])
+
+  useEffect(() => {
+    streamRef.current?.getAudioTracks().forEach((t) => { t.enabled = micEnabled })
+  }, [micEnabled, micState])
+
   const questions = dataset?.total_questions ?? 0
 
   return (
@@ -99,57 +181,123 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
           full performance report.
         </p>
 
-        <div className="mt-6 rounded-xl overflow-hidden border" style={{ borderColor: 'var(--border-2)', background: 'black' }}>
-          <video ref={videoRef} autoPlay muted playsInline className="w-full aspect-video object-cover" aria-label="Camera preview" />
+        <div className="relative mt-6 rounded-xl overflow-hidden border bg-black aspect-video" style={{ borderColor: 'var(--border-2)' }}>
+          <video
+            ref={videoRef}
+            autoPlay
+            muted
+            playsInline
+            className={`w-full h-full object-cover transition-opacity duration-200 ${mirrored ? '-scale-x-100' : ''} ${camEnabled && camState !== 'denied' ? 'opacity-100' : 'opacity-0'}`}
+            aria-label="Camera preview"
+          />
+          {(!camEnabled || camState === 'denied') && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 text-center p-6 bg-[#0b0709]">
+              <span className="w-12 h-12 rounded-2xl flex items-center justify-center border border-white/10 bg-white/5 text-[#d6c9bc]">
+                <VideoOff size={22} aria-hidden />
+              </span>
+              <p className="text-[13.5px] font-semibold text-[#f6efe6]">
+                {camState === 'denied' ? 'Camera access blocked' : 'Camera is off'}
+              </p>
+              <p className="text-[12px] text-[#d6c9bc]/75 max-w-xs">
+                {camState === 'denied'
+                  ? 'You can still continue with microphone or typed answers.'
+                  : 'Turn your camera back on anytime before or during the interview.'}
+              </p>
+            </div>
+          )}
+          <MediaControlBar
+            camEnabled={camEnabled && camState !== 'denied'}
+            micEnabled={micEnabled && micState !== 'denied'}
+            mirrored={mirrored}
+            camDisabled={camState === 'denied'}
+            micDisabled={micState === 'denied'}
+            onToggleCam={() => setCamEnabled((v) => !v)}
+            onToggleMic={() => setMicEnabled((v) => !v)}
+            onToggleMirror={() => setMirrored((v) => !v)}
+          />
         </div>
         <div className="flex flex-wrap items-center gap-2 mt-3">
-          <span className={`badge ${camState === 'ok' ? 'badge-green' : camState === 'denied' ? 'badge-red' : 'badge-gray'}`}>
-            <Video size={11} /> Camera preview {camState === 'ok' ? 'detected' : camState === 'denied' ? 'blocked' : 'checking…'}
+          <span className={`badge ${camState === 'denied' ? 'badge-red' : !camEnabled ? 'badge-gray' : camState === 'ok' ? 'badge-green' : 'badge-gray'}`}>
+            {camEnabled && camState !== 'denied' ? <Video size={11} aria-hidden /> : <VideoOff size={11} aria-hidden />}
+            {camState === 'denied' ? 'Camera blocked' : !camEnabled ? 'Camera off' : camState === 'ok' ? 'Camera ready' : 'Checking camera…'}
           </span>
-          <span className={`badge ${micState === 'ok' ? 'badge-green' : micState === 'denied' ? 'badge-red' : 'badge-gray'}`}>
-            <Mic size={11} /> Microphone {micState === 'ok' ? 'detected' : micState === 'denied' ? 'blocked' : 'checking…'}
+          <span className={`badge ${micState === 'denied' ? 'badge-red' : !micEnabled ? 'badge-amber' : micState === 'ok' ? 'badge-green' : 'badge-gray'}`}>
+            {micEnabled && micState !== 'denied' ? <Mic size={11} aria-hidden /> : <MicOff size={11} aria-hidden />}
+            {micState === 'denied' ? 'Microphone blocked' : !micEnabled ? 'Microphone muted' : micState === 'ok' ? 'Microphone ready' : 'Checking mic…'}
           </span>
+          {camEnabled && camState === 'ok' && (
+            <span className="badge badge-gray">
+              <FlipHorizontal2 size={11} aria-hidden /> {mirrored ? 'Mirrored' : 'Original'}
+            </span>
+          )}
         </div>
 
         <div className="mt-6 grid sm:grid-cols-2 gap-3">
-          <label>Language
-            <select className="input mt-1" value={language} onChange={(e) => onLanguageChange(e.target.value)}>
+          <div>
+            <label htmlFor="live-lang" className="field-label">Language</label>
+            <select id="live-lang" value={language} onChange={(e) => onLanguageChange(e.target.value)}>
               <option value="en-US">English</option>
               <option value="vi-VN">Tiếng Việt</option>
             </select>
-          </label>
-          <label>Difficulty
-            <select className="input mt-1" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+          </div>
+          <div>
+            <label htmlFor="live-diff" className="field-label">Difficulty</label>
+            <select id="live-diff" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
               <option value="">All levels</option>
               {['Easy', 'Medium', 'Hard'].map((level) => <option key={level}>{level}</option>)}
             </select>
-          </label>
-          <label>Number of questions
-            <select className="input mt-1" value={count} disabled={!count} onChange={(e) => setTotalQuestions(Number(e.target.value))}>
+          </div>
+          <div>
+            <label htmlFor="live-count" className="field-label">Questions</label>
+            <select id="live-count" value={count} disabled={!count} onChange={(e) => setTotalQuestions(Number(e.target.value))}>
               {!count && <option value={0}>No matching questions</option>}
               {Array.from({ length: maxQuestions }, (_, i) => <option key={i + 1}>{i + 1}</option>)}
             </select>
-          </label>
-          <label>Time per answer
-            <select className="input mt-1" value={answerSeconds} onChange={(e) => setAnswerSeconds(Number(e.target.value))}>
+          </div>
+          <div>
+            <label htmlFor="live-time" className="field-label">Time per answer</label>
+            <select id="live-time" value={answerSeconds} onChange={(e) => setAnswerSeconds(Number(e.target.value))}>
               {[15, 30, 60, 90, 120, 180, 300].map((seconds) => <option key={seconds} value={seconds}>{formatTimecode(seconds)}</option>)}
             </select>
-          </label>
-          <fieldset className="sm:col-span-2">
-            <legend className="mb-1">Topics <span className="text-[var(--text-3)]">(all if none selected)</span></legend>
-            <div className="flex flex-wrap gap-x-4 gap-y-2">
-              {dataset?.categories.map((category) => (
-                <label key={category} className="inline-flex items-center gap-2">
-                  <input type="checkbox" checked={selected.includes(category)}
-                    onChange={(e) => setCategories(e.target.checked ? [...selected, category] : selected.filter((c) => c !== category))} />
-                  {category}
-                </label>
-              ))}
+          </div>
+          <fieldset className="sm:col-span-2 pt-1">
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <legend className="field-label !mb-0">
+                Topics <span className="normal-case tracking-normal font-medium text-[var(--text-3)]">({selected.length ? `${selected.length} selected` : 'all topics'})</span>
+              </legend>
+              {selected.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCategories([])}
+                  className="text-[11.5px] font-semibold text-[var(--accent)] hover:underline cursor-pointer"
+                >
+                  Clear selection
+                </button>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {dataset?.categories.map((category) => {
+                const active = selected.includes(category)
+                return (
+                  <button
+                    key={category}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setCategories(active ? selected.filter((c) => c !== category) : [...selected, category])}
+                    className={`chip ${active ? 'chip-active' : ''}`}
+                  >
+                    {active && <CheckCircle2 size={13} className="text-[var(--accent)] shrink-0" aria-hidden />}
+                    {category}
+                  </button>
+                )
+              })}
             </div>
           </fieldset>
-          <label className="sm:col-span-2 flex items-center gap-2">
-            <input type="checkbox" checked={recordAudio} onChange={(e) => setRecordAudio(e.target.checked)} />
-            Save microphone audio for playback in the report
+          <label className="sm:col-span-2 flex items-center gap-3 p-3 rounded-xl border border-[var(--border-2)] bg-[var(--surface-2)] hover:border-[var(--border-strong)] transition-colors cursor-pointer">
+            <input type="checkbox" className="w-4 h-4 shrink-0" checked={recordAudio} onChange={(e) => setRecordAudio(e.target.checked)} />
+            <span className="text-[13px] font-medium text-[var(--text-2)]">
+              Save microphone audio for playback in the final report
+            </span>
           </label>
         </div>
       </div>
@@ -163,14 +311,14 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
             'Press "Finish answer" — your answer is recorded and the next question begins. Nothing is scored yet.',
             'After the final question, view your scores, feedback and any saved recordings.',
           ].map((step, i) => {
-            const icon = typeof step === 'object' ? step.icon : null
+            const StepIcon = typeof step === 'object' ? step.icon : null
             const text = typeof step === 'object' ? step.text : step
             return (
               <li key={i} className="flex items-start gap-3">
-                <span className="w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-[11px] font-bold border" style={{ borderColor: 'rgba(194,20,79,.35)', background: 'var(--accent-bg)', color: 'var(--accent)' }}>{i + 1}</span>
+                <span className="w-6 h-6 rounded-full flex items-center justify-center shrink-0 text-[11px] font-bold border tabular-nums" style={{ borderColor: 'rgba(194,20,79,.35)', background: 'var(--accent-bg)', color: 'var(--accent)' }}>{i + 1}</span>
                 <p className="text-[13px] text-[var(--text-2)] leading-relaxed">
                   {text}
-                  {icon && <icon size={12} className="inline mx-1 -mt-0.5" />}
+                  {StepIcon && <StepIcon size={12} className="inline mx-1 -mt-0.5 text-[var(--accent)]" aria-hidden />}
                 </p>
               </li>
             )
@@ -178,15 +326,25 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
         </ol>
 
         {error && (
-          <p className="text-[12.5px] text-[var(--error)] flex items-center gap-1.5 mt-4">
-            <AlertCircle size={13} /> {error}
+          <p role="alert" className="text-[12.5px] text-[var(--error)] flex items-center gap-1.5 mt-4">
+            <AlertCircle size={13} aria-hidden /> {error}
           </p>
         )}
 
         <button
           onClick={async () => {
             transferredRef.current = true
-            const started = await onStart(streamRef.current, { totalQuestions: count, categories: selected, difficulty, answerSeconds, language, recordAudio })
+            const started = await onStart(streamRef.current, {
+              totalQuestions: count,
+              categories: selected,
+              difficulty,
+              answerSeconds,
+              language,
+              recordAudio,
+              initialCamEnabled: camEnabled,
+              initialMicEnabled: micEnabled,
+              initialMirrored: mirrored,
+            })
             if (!started) transferredRef.current = false
           }}
           disabled={starting || !count}
@@ -204,7 +362,11 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
 
 /* ------------------------------ Live screen ------------------------------ */
 
-function LiveScreen({ session, index, question, videoRef, answerText, interim, listening, elapsed, camError, typedMode, onToggleTyping, onTypedChange, speechError, onReadAloud, onFinishAnswer, onSkipAudio, onEnd }) {
+function LiveScreen({
+  session, index, question, videoRef, answerText, interim, listening, elapsed,
+  camError, camEnabled, micEnabled, mirrored, onToggleCam, onToggleMic, onToggleMirror,
+  typedMode, onToggleTyping, onTypedChange, speechError, onReadAloud, onFinishAnswer, onSkipAudio, onEnd,
+}) {
   const qNum = index + 1
   const total = session.questions.length
 
@@ -212,46 +374,79 @@ function LiveScreen({ session, index, question, videoRef, answerText, interim, l
     <div className="grid lg:grid-cols-5 gap-5 items-stretch anim-fade-up">
       {/* Camera + controls */}
       <div className="lg:col-span-3 panel-focus p-4 sm:p-5 flex flex-col relative overflow-hidden">
-        <div className="flex items-center justify-between gap-3 mb-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <span className="badge badge-red"><span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" /> LIVE</span>
-          <span className="badge badge-gray tabular-nums"><Timer size={11} /> {formatTimecode(Math.max(0, session.answer_seconds - elapsed))} left</span>
-          <span className={`badge ${listening ? 'badge-green' : 'badge-gray'}`}>
-            {listening ? <Mic size={11} /> : <MicOff size={11} />} {listening ? 'Listening' : 'Mic idle'}
+          <span className="badge badge-gray tabular-nums"><Timer size={11} aria-hidden /> {formatTimecode(Math.max(0, session.answer_seconds - elapsed))} left</span>
+          <span className={`badge ${!micEnabled ? 'badge-red' : listening ? 'badge-green' : 'badge-gray'}`}>
+            {!micEnabled ? <MicOff size={11} aria-hidden /> : listening ? <Mic size={11} aria-hidden /> : <MicOff size={11} aria-hidden />}
+            {!micEnabled ? 'Mic muted' : listening ? 'Listening' : 'Mic idle'}
           </span>
         </div>
 
-        <div className="rounded-xl overflow-hidden border flex-1 min-h-[240px]" style={{ borderColor: 'var(--border-2)', background: 'black' }}>
-          {camError ? (
-            <div className="w-full h-full min-h-[240px] flex flex-col items-center justify-center gap-3 text-center p-6">
-              <VideoOff size={28} className="text-[var(--text-3)]" />
-              <p className="text-[13px] text-[var(--text-2)] max-w-xs">{camError}</p>
+        <div className="relative rounded-xl overflow-hidden border bg-black aspect-video min-h-[240px]" style={{ borderColor: 'var(--border-2)' }}>
+          <video
+            ref={videoRef}
+            id="live-cam"
+            autoPlay
+            muted
+            playsInline
+            className={`w-full h-full object-cover transition-opacity duration-200 ${mirrored ? '-scale-x-100' : ''} ${!camError && camEnabled ? 'opacity-100' : 'opacity-0'}`}
+          />
+          {(camError || !camEnabled) && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 text-center p-6 bg-[#0b0709]">
+              <span className="w-12 h-12 rounded-2xl flex items-center justify-center border border-white/10 bg-white/5 text-[#d6c9bc]">
+                <VideoOff size={22} aria-hidden />
+              </span>
+              <p className="text-[13.5px] font-semibold text-[#f6efe6]">
+                {camError ? 'Camera unavailable' : 'Camera is off'}
+              </p>
+              <p className="text-[12px] text-[#d6c9bc]/75 max-w-xs">
+                {camError || 'Your interview continues with audio and transcript. Click "Cam off" below to turn it back on.'}
+              </p>
             </div>
-          ) : (
-            <video ref={videoRef} id="live-cam" autoPlay muted playsInline className="w-full aspect-video object-cover" />
           )}
+          <MediaControlBar
+            camEnabled={!camError && camEnabled}
+            micEnabled={micEnabled}
+            mirrored={mirrored}
+            camDisabled={Boolean(camError)}
+            micDisabled={false}
+            onToggleCam={onToggleCam}
+            onToggleMic={onToggleMic}
+            onToggleMirror={onToggleMirror}
+          />
         </div>
 
         {/* Transcript */}
         <div className="mt-3 rounded-xl border p-3.5 min-h-[86px]" style={{ borderColor: 'var(--border-2)', background: 'var(--surface-2)' }}>
-          <p className="kicker mb-1.5">Live transcript</p>
+          <div className="flex items-center justify-between gap-2 mb-1.5">
+            <p className="kicker">Live transcript</p>
+            {!micEnabled && !typedMode && (
+              <span className="text-[11px] font-semibold text-[var(--warn)]">Mic muted — unmute or switch to Type</span>
+            )}
+          </div>
           {typedMode ? (
             <textarea
               value={answerText}
               onChange={(e) => onTypedChange(e.target.value)}
               placeholder="Type your answer here…"
-              className="input w-full min-h-[64px] text-[13.5px]"
+              className="w-full min-h-[64px] text-[13.5px]"
               autoFocus
             />
           ) : (
             <p className="text-[13.5px] text-[var(--text)] leading-relaxed">
-              {answerText || <span className="text-[var(--text-3)]">Start speaking…</span>}
+              {answerText || (
+                <span className="text-[var(--text-3)]">
+                  {micEnabled ? 'Start speaking…' : 'Microphone is muted.'}
+                </span>
+              )}
               {interim && <span className="text-[var(--text-3)]"> {interim}</span>}
             </p>
           )}
-          {onSkipAudio && <button className="btn btn-ghost" onClick={onSkipAudio}>Submit without audio</button>}
+          {onSkipAudio && <button type="button" className="btn btn-ghost btn-sm mt-2" onClick={onSkipAudio}>Submit without audio</button>}
           {speechError && (
             <p className="text-[11.5px] text-[var(--warn)] mt-2 flex items-center gap-1.5">
-              <AlertCircle size={12} /> {speechError}
+              <AlertCircle size={12} aria-hidden /> {speechError}
             </p>
           )}
         </div>
@@ -336,7 +531,7 @@ function AnswerRecorded({ index, total, category, answeredCount, onNext, onEnd }
             </h2>
             <p className="text-[13px] text-[var(--text-2)] mt-2 leading-relaxed">
               {isLast
-                ? 'That was the final question. All six answers will now be evaluated together into your complete interview report.'
+                ? `That was the final question. All ${total} ${total === 1 ? 'answer' : 'answers'} will now be evaluated together into your complete interview report.`
                 : 'Scores are withheld until the end — after the last question, all your answers are evaluated together into one complete report.'}
             </p>
             <div className="flex flex-wrap gap-2 mt-3 justify-center sm:justify-start">
@@ -413,7 +608,7 @@ function ResultsView({ report, onRestart }) {
           ].map((m) => (
             <div key={m.label} className="p-3.5 rounded-xl border" style={{ borderColor: 'var(--border-2)', background: 'var(--surface-2)' }}>
               <p className="kicker mb-1.5">{m.label}</p>
-              <p className="text-[20px] font-extrabold text-[var(--text)]" style={{ fontFamily: 'var(--font-display)' }}>{m.value}</p>
+              <p className="text-[20px] font-extrabold text-[var(--text)] tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>{m.value}</p>
             </div>
           ))}
         </div>
@@ -509,6 +704,9 @@ export default function LiveInterviewPage() {
   const [typedValue, setTypedValue] = useState('')
   const [elapsed, setElapsed] = useState(0)
   const [camError, setCamError] = useState('')
+  const [camEnabled, setCamEnabled] = useState(true)
+  const [micEnabled, setMicEnabled] = useState(true)
+  const [mirrored, setMirrored] = useState(true)
   const [loadingMsg, setLoadingMsg] = useState('Working…')
   // Bumped whenever the shared stream is (re)acquired so the video-attach
   // effect re-runs even if phase/qIndex did not change (async getUserMedia).
@@ -589,6 +787,15 @@ export default function LiveInterviewPage() {
     }
   }, [phase, qIndex, streamRev])
 
+  // Sync live cam/mic toggles onto active MediaStream tracks
+  useEffect(() => {
+    streamRef.current?.getVideoTracks().forEach((t) => { t.enabled = camEnabled })
+  }, [camEnabled, streamRev])
+
+  useEffect(() => {
+    streamRef.current?.getAudioTracks().forEach((t) => { t.enabled = micEnabled })
+  }, [micEnabled, streamRev])
+
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
@@ -606,10 +813,16 @@ export default function LiveInterviewPage() {
     setError('')
     try {
       const s = await startLiveSession(options)
+      const nextCam = options.initialCamEnabled ?? true
+      const nextMic = options.initialMicEnabled ?? true
+      const nextMirror = options.initialMirrored ?? true
       setSession({ ...s, recordAudio: options.recordAudio })
       setQIndex(0)
       setTypedValue('')
       setTypedMode(!sr.supported)
+      setCamEnabled(nextCam)
+      setMicEnabled(nextMic)
+      setMirrored(nextMirror)
       sr.reset()
       setReport(null)
       setAnsweredCount(0)
@@ -617,6 +830,8 @@ export default function LiveInterviewPage() {
       // Adopt the setup screen's probe stream when it is still alive — exactly
       // one camera stream for the entire session. Otherwise request one.
       if (probeStream && probeStream.active) {
+        probeStream.getVideoTracks().forEach((t) => { t.enabled = nextCam })
+        probeStream.getAudioTracks().forEach((t) => { t.enabled = nextMic })
         streamRef.current = probeStream
         probeStream.getVideoTracks().forEach((t) => {
           t.addEventListener('ended', () => {
@@ -712,7 +927,7 @@ export default function LiveInterviewPage() {
     stopCamera()
     clearInterval(timerRef.current)
     sr.stop()
-    if (session) {
+    if (session && !report) {
       try { await abandonLiveSession(session.session_id) } catch { /* best effort */ }
     }
     setPhase('setup')
@@ -721,7 +936,7 @@ export default function LiveInterviewPage() {
     setTypedValue('')
     setReport(null)
     setAnsweredCount(0)
-  }, [session, stopCamera])
+  }, [session, report, stopCamera])
 
   // Speech recognition for the whole live phase (rules of hooks: called
   // unconditionally at the top level of the component).
@@ -731,10 +946,10 @@ export default function LiveInterviewPage() {
   srTextRef.current = [sr.text, sr.interim].filter(Boolean).join(' ')
 
   useEffect(() => {
-    if (phase === 'live' && !typedMode) sr.start()
+    if (phase === 'live' && !typedMode && micEnabled) sr.start()
     else sr.stop()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, typedMode])
+  }, [phase, typedMode, micEnabled])
 
   useEffect(() => {
     if (!question) return
@@ -793,9 +1008,15 @@ export default function LiveInterviewPage() {
         videoRef={videoRef}
         answerText={typedMode ? typedValue : sr.text}
         interim={sr.interim}
-        listening={sr.listening}
+        listening={sr.listening && micEnabled}
         elapsed={elapsed}
         camError={camError}
+        camEnabled={camEnabled}
+        micEnabled={micEnabled}
+        mirrored={mirrored}
+        onToggleCam={() => setCamEnabled((v) => !v)}
+        onToggleMic={() => setMicEnabled((v) => !v)}
+        onToggleMirror={() => setMirrored((v) => !v)}
         typedMode={typedMode}
         onToggleTyping={() => { if (!typedMode) { sr.stop(); void recording.stop() } setTypedMode(!typedMode) }}
         onTypedChange={setTypedValue}
