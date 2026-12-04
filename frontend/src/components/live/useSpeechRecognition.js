@@ -20,6 +20,7 @@ export default function useSpeechRecognition({ lang = 'en-US' } = {}) {
   const [finalText, setFinalText] = useState('')
   const [interim, setInterim] = useState('')
   const [error, setError] = useState('')
+  const [networkFallback, setNetworkFallback] = useState(() => !SRClass)
 
   const recRef = useRef(null)
   const wantRef = useRef(false)
@@ -73,12 +74,22 @@ export default function useSpeechRecognition({ lang = 'en-US' } = {}) {
     }
 
     rec.onerror = (event) => {
-      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+      if (event.error === 'not-allowed') {
         wantRef.current = false
         setListening(false)
         setError('Microphone access was blocked. Type your answer instead.')
+      } else if (event.error === 'network' || event.error === 'service-not-allowed') {
+        // Chromium/Linux/Brave without Google Speech cloud key always fires "network".
+        // Stop retrying Web Speech and seamlessly hand off to local Whisper transcription.
+        wantRef.current = false
+        setListening(false)
+        setError('')
+        setNetworkFallback(true)
       } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
-        setError(`Speech recognition issue (${event.error}). You can type your answer instead.`)
+        wantRef.current = false
+        setListening(false)
+        setError('')
+        setNetworkFallback(true)
       }
     }
 
@@ -139,6 +150,7 @@ export default function useSpeechRecognition({ lang = 'en-US' } = {}) {
   return {
     supported,
     listening,
+    networkFallback,
     text: finalText,
     interim,
     error,

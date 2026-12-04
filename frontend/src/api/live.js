@@ -43,6 +43,19 @@ export async function saveLiveAudio(sessionId, questionId, blob) {
   await api.put(`/live-interviews/${sessionId}/audio/${encodeURIComponent(questionId)}`, form)
 }
 
+export async function transcribeLiveAudio(blob, language = 'en-US') {
+  const form = new FormData()
+  form.append('audio', blob, 'answer.webm')
+  form.append('language', language)
+  const res = await api.post('/live-interviews/transcribe', form)
+  return res.data
+}
+
+export async function fetchQuestionTts(text, language = 'en-US') {
+  const res = await api.post('/live-interviews/tts', { text, language }, { responseType: 'blob' })
+  return res.data
+}
+
 export async function finishLiveSession(sessionId) {
   const res = await api.post(`/live-interviews/${sessionId}/finish`)
   return res.data

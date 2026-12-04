@@ -2,13 +2,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   Mic, MicOff, Video, VideoOff, Play, ArrowRight, Timer, Keyboard,
-  Volume2, AlertCircle, CheckCircle2, ListChecks, MessageSquareText, Sparkles,
+  Volume2, VolumeX, Loader2, AlertCircle, CheckCircle2, ListChecks, MessageSquareText, Sparkles,
   RotateCcw, Home as HomeIcon, Gauge, FlipHorizontal2,
 } from 'lucide-react'
 import { scoreTone, formatTimecode, formatDuration } from '../utils'
 import {
   getLiveDatasetInfo, startLiveSession, submitLiveAnswer,
   finishLiveSession, abandonLiveSession, saveLiveAudio,
+  transcribeLiveAudio, fetchQuestionTts,
 } from '../api/live'
 import { preferredLanguage } from '../language'
 import useAnswerRecorder from '../components/live/useAnswerRecorder'
@@ -360,15 +361,79 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
   )
 }
 
+function useAudioLevel(streamRef, streamRev, active) {
+  const [level, setLevel] = useState(0)
+
+  useEffect(() => {
+    const stream = streamRef.current
+    const audioTracks = stream?.getAudioTracks().filter((t) => t.readyState === 'live')
+    if (!active || !audioTracks?.length) {
+      setLevel(0)
+      return
+    }
+    const AudioCtx = window.AudioContext || window.webkitAudioContext
+    if (!AudioCtx) return
+    let ctx
+    let timer
+    try {
+      ctx = new AudioCtx()
+      const source = ctx.createMediaStreamSource(new MediaStream(audioTracks))
+      const analyser = ctx.createAnalyser()
+      analyser.fftSize = 256
+      source.connect(analyser)
+      const buf = new Uint8Array(analyser.frequencyBinCount)
+      timer = setInterval(() => {
+        analyser.getByteTimeDomainData(buf)
+        let sum = 0
+        for (let i = 0; i < buf.length; i++) {
+          const v = (buf[i] - 128) / 128
+          sum += v * v
+        }
+        const rms = Math.sqrt(sum / buf.length)
+        setLevel(Math.min(1, rms * 4.5))
+      }, 75)
+    } catch {
+      setLevel(0)
+    }
+    return () => {
+      if (timer) clearInterval(timer)
+      ctx?.close?.().catch(() => {})
+      setLevel(0)
+    }
+  }, [streamRef, streamRev, active])
+
+  return level
+}
+
 /* ------------------------------ Live screen ------------------------------ */
 
 function LiveScreen({
-  session, index, question, videoRef, answerText, interim, listening, elapsed,
+  session, index, question, videoRef, answerText, interim, listening, localStt, isRecording, audioLevel, elapsed,
   camError, camEnabled, micEnabled, mirrored, onToggleCam, onToggleMic, onToggleMirror,
-  typedMode, onToggleTyping, onTypedChange, speechError, onReadAloud, onFinishAnswer, onSkipAudio, onEnd,
+  typedMode, onToggleTyping, onTypedChange, speechError,
+  ttsState, ttsError, onReadAloud, onFinishAnswer, onSkipAudio, onEnd,
 }) {
   const qNum = index + 1
   const total = session.questions.length
+  const localRecordingActive = localStt && !typedMode && micEnabled && isRecording
+
+  const micBadgeClass = !micEnabled
+    ? 'badge-red'
+    : typedMode
+      ? 'badge-gray'
+      : listening || localRecordingActive
+        ? 'badge-green'
+        : 'badge-gray'
+
+  const micBadgeLabel = !micEnabled
+    ? 'Mic muted'
+    : typedMode
+      ? 'Typing mode'
+      : listening
+        ? 'Listening'
+        : localRecordingActive
+          ? 'Recording · Local AI'
+          : 'Mic ready'
 
   return (
     <div className="grid lg:grid-cols-5 gap-5 items-stretch anim-fade-up">
@@ -377,9 +442,9 @@ function LiveScreen({
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <span className="badge badge-red"><span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" /> LIVE</span>
           <span className="badge badge-gray tabular-nums"><Timer size={11} aria-hidden /> {formatTimecode(Math.max(0, session.answer_seconds - elapsed))} left</span>
-          <span className={`badge ${!micEnabled ? 'badge-red' : listening ? 'badge-green' : 'badge-gray'}`}>
-            {!micEnabled ? <MicOff size={11} aria-hidden /> : listening ? <Mic size={11} aria-hidden /> : <MicOff size={11} aria-hidden />}
-            {!micEnabled ? 'Mic muted' : listening ? 'Listening' : 'Mic idle'}
+          <span className={`badge ${micBadgeClass}`}>
+            {!micEnabled ? <MicOff size={11} aria-hidden /> : (listening || localRecordingActive) ? <Mic size={11} aria-hidden /> : <Mic size={11} aria-hidden />}
+            {micBadgeLabel}
           </span>
         </div>
 
@@ -420,7 +485,7 @@ function LiveScreen({
         {/* Transcript */}
         <div className="mt-3 rounded-xl border p-3.5 min-h-[86px]" style={{ borderColor: 'var(--border-2)', background: 'var(--surface-2)' }}>
           <div className="flex items-center justify-between gap-2 mb-1.5">
-            <p className="kicker">Live transcript</p>
+            <p className="kicker">{localStt && !typedMode ? 'Microphone capture · Local Whisper AI' : 'Live transcript'}</p>
             {!micEnabled && !typedMode && (
               <span className="text-[11px] font-semibold text-[var(--warn)]">Mic muted — unmute or switch to Type</span>
             )}
@@ -433,6 +498,29 @@ function LiveScreen({
               className="w-full min-h-[64px] text-[13.5px]"
               autoFocus
             />
+          ) : localStt ? (
+            <div className="flex items-center gap-3.5 py-1">
+              <div className="flex items-center gap-1 h-7 shrink-0" aria-hidden>
+                {[0.45, 0.75, 1.0, 0.85, 0.65, 0.9, 0.5].map((weight, i) => {
+                  const activeLevel = micEnabled && isRecording ? Math.max(0.18, Math.min(1, audioLevel * weight * 1.4 + 0.16)) : 0.15
+                  return (
+                    <span
+                      key={i}
+                      className="w-1 rounded-full transition-all duration-100"
+                      style={{
+                        height: `${Math.round(activeLevel * 24)}px`,
+                        background: micEnabled && isRecording ? 'var(--accent)' : 'var(--border-strong)',
+                      }}
+                    />
+                  )
+                })}
+              </div>
+              <p className="text-[13px] text-[var(--text-2)] leading-relaxed">
+                {micEnabled
+                  ? 'Listening with local Whisper AI — speak naturally, and your answer will be transcribed automatically when you click Finish answer.'
+                  : 'Microphone is muted. Unmute to continue recording or click Type to enter your answer.'}
+              </p>
+            </div>
           ) : (
             <p className="text-[13.5px] text-[var(--text)] leading-relaxed">
               {answerText || (
@@ -452,13 +540,13 @@ function LiveScreen({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 mt-4">
-          <button onClick={() => onFinishAnswer()} className="btn btn-primary flex-1 justify-center min-w-[180px]">
-            <CheckCircle2 size={16} /> Finish answer
+          <button type="button" onClick={() => onFinishAnswer()} className="btn btn-primary flex-1 justify-center min-w-[180px]">
+            <CheckCircle2 size={16} aria-hidden /> Finish answer
           </button>
-          <button onClick={onToggleTyping} className="btn btn-secondary" title="Toggle typing mode">
-            <Keyboard size={15} /> {typedMode ? 'Speak' : 'Type'}
+          <button type="button" onClick={onToggleTyping} className="btn btn-secondary" title="Toggle typing mode">
+            <Keyboard size={15} aria-hidden /> {typedMode ? 'Speak' : 'Type'}
           </button>
-          <button onClick={onEnd} className="btn btn-ghost text-[var(--error)]">End interview</button>
+          <button type="button" onClick={onEnd} className="btn btn-ghost text-[var(--error)]">End interview</button>
         </div>
       </div>
 
@@ -476,9 +564,27 @@ function LiveScreen({
         </blockquote>
         <p className="text-[11.5px] text-[var(--text-3)] mt-2">Difficulty: {question.difficulty}</p>
 
-        <button onClick={onReadAloud} className="btn btn-secondary btn-sm mt-4 self-start">
-          <Volume2 size={14} /> Read question aloud
-        </button>
+        <div className="mt-4 flex flex-col items-start gap-2">
+          <button
+            type="button"
+            onClick={onReadAloud}
+            disabled={ttsState === 'loading'}
+            className={`btn btn-sm ${ttsState === 'playing' ? 'btn-primary' : 'btn-secondary'}`}
+          >
+            {ttsState === 'loading' ? (
+              <><Loader2 size={14} className="animate-spin" aria-hidden /> Loading voice…</>
+            ) : ttsState === 'playing' ? (
+              <><VolumeX size={14} aria-hidden /> Stop reading</>
+            ) : (
+              <><Volume2 size={14} aria-hidden /> Read question aloud</>
+            )}
+          </button>
+          {ttsError && (
+            <p role="alert" className="text-[11.5px] text-[var(--warn)] flex items-center gap-1.5">
+              <AlertCircle size={12} aria-hidden /> {ttsError}
+            </p>
+          )}
+        </div>
 
         {/* progress dots */}
         <div className="mt-auto pt-6">
@@ -707,6 +813,8 @@ export default function LiveInterviewPage() {
   const [camEnabled, setCamEnabled] = useState(true)
   const [micEnabled, setMicEnabled] = useState(true)
   const [mirrored, setMirrored] = useState(true)
+  const [ttsState, setTtsState] = useState('idle') // idle | loading | playing
+  const [ttsError, setTtsError] = useState('')
   const [loadingMsg, setLoadingMsg] = useState('Working…')
   // Bumped whenever the shared stream is (re)acquired so the video-attach
   // effect re-runs even if phase/qIndex did not change (async getUserMedia).
@@ -714,6 +822,8 @@ export default function LiveInterviewPage() {
 
   const videoRef = useRef(null)
   const streamRef = useRef(null)
+  const ttsAudioRef = useRef(null)
+  const ttsUrlRef = useRef('')
   const startAtRef = useRef(0)
   const timerRef = useRef(null)
   const submittingRef = useRef(false)
@@ -796,17 +906,34 @@ export default function LiveInterviewPage() {
     streamRef.current?.getAudioTracks().forEach((t) => { t.enabled = micEnabled })
   }, [micEnabled, streamRev])
 
+  const stopTts = useCallback(() => {
+    if (ttsAudioRef.current) {
+      ttsAudioRef.current.pause()
+      ttsAudioRef.current.onended = null
+      ttsAudioRef.current.onerror = null
+      ttsAudioRef.current = null
+    }
+    if (ttsUrlRef.current) {
+      URL.revokeObjectURL(ttsUrlRef.current)
+      ttsUrlRef.current = ''
+    }
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel()
+    setTtsState('idle')
+    setTtsError('')
+  }, [])
+
   const stopCamera = useCallback(() => {
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
   }, [])
 
-  // Final safety net: never leak the camera when leaving the page.
+  // Final safety net: never leak camera or audio when leaving the page.
   useEffect(() => () => {
+    stopTts()
     streamRef.current?.getTracks().forEach((t) => t.stop())
     streamRef.current = null
     clearInterval(timerRef.current)
-  }, [])
+  }, [stopTts])
 
   const handleStart = useCallback(async (probeStream, options) => {
     setStarting(true)
@@ -819,10 +946,11 @@ export default function LiveInterviewPage() {
       setSession({ ...s, recordAudio: options.recordAudio })
       setQIndex(0)
       setTypedValue('')
-      setTypedMode(!sr.supported)
+      setTypedMode(false)
       setCamEnabled(nextCam)
       setMicEnabled(nextMic)
       setMirrored(nextMirror)
+      stopTts()
       sr.reset()
       setReport(null)
       setAnsweredCount(0)
@@ -857,20 +985,39 @@ export default function LiveInterviewPage() {
   const finishAnswer = useCallback(async (skipAudio = false) => {
     if (!session || !question || submittingRef.current) return
     submittingRef.current = true
+    stopTts()
     setError('')
     setPhase('loading')
     setLoadingMsg('Recording your answer…')
-    const finalText = (typedMode ? typedValue : srTextRef.current).trim()
+    let finalText = (typedMode ? typedValue : srTextRef.current).trim()
+    let pauseCount = Math.max(0, sr.pauses.current.count - pausesAtStartRef.current.count)
+    let pauseSeconds = Math.max(0, sr.pauses.current.seconds - pausesAtStartRef.current.seconds)
     try {
       const blob = await recording.stop()
+      // When browser Web Speech API was unavailable/network-blocked, transcribe
+      // the recorded microphone audio locally with faster-whisper.
+      if (!typedMode && !finalText && blob && blob.size > 0) {
+        setLoadingMsg('Transcribing your spoken answer with local Whisper AI…')
+        try {
+          const stt = await transcribeLiveAudio(blob, language)
+          if (stt?.text) finalText = stt.text.trim()
+          if (typeof stt?.pause_count === 'number') pauseCount = stt.pause_count
+          if (typeof stt?.pause_seconds_total === 'number') pauseSeconds = stt.pause_seconds_total
+        } catch {
+          // Proceed even if local transcription fails; audio can still be saved.
+        }
+        setLoadingMsg('Saving your answer…')
+      }
       const res = await submitLiveAnswer(session.session_id, {
         questionId: question.question_id,
         transcript: finalText,
         durationS: elapsed,
-        pauseCount: Math.max(0, sr.pauses.current.count - pausesAtStartRef.current.count),
-        pauseSecondsTotal: Math.max(0, sr.pauses.current.seconds - pausesAtStartRef.current.seconds),
+        pauseCount,
+        pauseSecondsTotal: pauseSeconds,
       })
-      if (blob && !skipAudio) await saveLiveAudio(session.session_id, question.question_id, blob)
+      if (blob && !skipAudio && session.recordAudio) {
+        await saveLiveAudio(session.session_id, question.question_id, blob)
+      }
       // Server-confirmed record count (includes this answer).
       setAnsweredCount(res?.answered_count ?? qIndex + 1)
       setPhase('recorded')
@@ -881,7 +1028,7 @@ export default function LiveInterviewPage() {
       submittingRef.current = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, question, typedMode, typedValue, elapsed, qIndex])
+  }, [session, question, typedMode, typedValue, elapsed, qIndex, language, stopTts])
 
   const startEvaluation = useCallback(async () => {
     if (!session) return
@@ -910,19 +1057,21 @@ export default function LiveInterviewPage() {
     if (isLast) {
       startEvaluation()
     } else {
+      stopTts()
       recording.reset()
       setElapsed(0)
       setQIndex((i) => i + 1)
       setTypedValue('')
-      setTypedMode(!sr.supported)
+      setTypedMode(false)
       sr.reset()
       pausesAtStartRef.current = { ...sr.pauses.current }
       setPhase('live')
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, qIndex, startEvaluation])
+  }, [session, qIndex, startEvaluation, stopTts])
 
   const endInterview = useCallback(async () => {
+    stopTts()
     recording.reset()
     stopCamera()
     clearInterval(timerRef.current)
@@ -936,27 +1085,30 @@ export default function LiveInterviewPage() {
     setTypedValue('')
     setReport(null)
     setAnsweredCount(0)
-  }, [session, report, stopCamera])
+  }, [session, report, stopCamera, stopTts])
 
   // Speech recognition for the whole live phase (rules of hooks: called
   // unconditionally at the top level of the component).
   const sr = useSpeechRecognition({ lang: language })
+  const useLocalStt = !sr.supported || sr.networkFallback
+  const audioLevel = useAudioLevel(streamRef, streamRev, phase === 'live' && !typedMode && micEnabled && useLocalStt)
   // Latest transcript via ref so memoized callbacks never read a stale sr.
   const srTextRef = useRef('')
   srTextRef.current = [sr.text, sr.interim].filter(Boolean).join(' ')
 
   useEffect(() => {
-    if (phase === 'live' && !typedMode && micEnabled) sr.start()
+    if (phase === 'live' && !typedMode && micEnabled && !useLocalStt) sr.start()
     else sr.stop()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, typedMode, micEnabled])
+  }, [phase, typedMode, micEnabled, useLocalStt])
 
   useEffect(() => {
     if (!question) return
+    stopTts()
     timedOutRef.current = false
     startAtRef.current = Date.now()
     setElapsed(0)
-  }, [question])
+  }, [question, stopTts])
 
   useEffect(() => {
     if (phase !== 'live') return
@@ -967,8 +1119,10 @@ export default function LiveInterviewPage() {
   }, [phase, session])
 
   useEffect(() => {
-    if (phase === 'live' && session.recordAudio && !typedMode) recording.start(streamRef.current)
-  }, [phase, session, typedMode, streamRev, recording.start])
+    if (phase === 'live' && !typedMode && (session?.recordAudio || useLocalStt)) {
+      recording.start(streamRef.current)
+    }
+  }, [phase, session, typedMode, streamRev, useLocalStt, recording.start])
 
   useEffect(() => {
     if (phase === 'live' && elapsed >= session.answer_seconds && !timedOutRef.current) {
@@ -977,14 +1131,46 @@ export default function LiveInterviewPage() {
     }
   }, [elapsed, phase, session, finishAnswer])
 
-  const readAloud = useCallback(() => {
-    if (!question || !('speechSynthesis' in window)) return
-    window.speechSynthesis.cancel()
-    const u = new SpeechSynthesisUtterance(question.question)
-    u.lang = language
-    u.rate = 0.95
-    window.speechSynthesis.speak(u)
-  }, [question, language])
+  const readAloud = useCallback(async () => {
+    if (!question) return
+    if (ttsState === 'playing' || ttsState === 'loading') {
+      stopTts()
+      return
+    }
+    stopTts()
+    setTtsState('loading')
+    setTtsError('')
+    try {
+      const blob = await fetchQuestionTts(question.question, language)
+      const url = URL.createObjectURL(blob)
+      ttsUrlRef.current = url
+      const audio = new Audio(url)
+      ttsAudioRef.current = audio
+      audio.onended = () => stopTts()
+      audio.onerror = () => {
+        stopTts()
+        setTtsError('Could not play question audio.')
+      }
+      await audio.play()
+      setTtsState('playing')
+    } catch {
+      stopTts()
+      // Fallback to browser SpeechSynthesis only when real voices are installed.
+      const voices = 'speechSynthesis' in window ? window.speechSynthesis.getVoices() : []
+      if (voices.length > 0) {
+        window.speechSynthesis.cancel()
+        const u = new SpeechSynthesisUtterance(question.question)
+        u.lang = language
+        u.rate = 0.95
+        u.onend = () => setTtsState('idle')
+        u.onerror = () => setTtsState('idle')
+        setTtsState('playing')
+        window.speechSynthesis.speak(u)
+      } else {
+        setTtsError('Voice playback unavailable right now. Please try again.')
+      }
+    }
+  }, [question, language, ttsState, stopTts])
 
   if (phase === 'setup') {
     return <SetupScreen dataset={dataset} language={language} onLanguageChange={setLanguage} onStart={handleStart} starting={starting} error={error} />
@@ -1008,7 +1194,10 @@ export default function LiveInterviewPage() {
         videoRef={videoRef}
         answerText={typedMode ? typedValue : sr.text}
         interim={sr.interim}
-        listening={sr.listening && micEnabled}
+        listening={sr.listening && micEnabled && !useLocalStt}
+        localStt={useLocalStt}
+        isRecording={recording.isRecording}
+        audioLevel={audioLevel}
         elapsed={elapsed}
         camError={camError}
         camEnabled={camEnabled}
@@ -1022,6 +1211,8 @@ export default function LiveInterviewPage() {
         onTypedChange={setTypedValue}
         speechError={error || recording.error || sr.error}
         onSkipAudio={error ? () => finishAnswer(true) : undefined}
+        ttsState={ttsState}
+        ttsError={ttsError}
         onReadAloud={readAloud}
         onFinishAnswer={finishAnswer}
         onEnd={endInterview}
