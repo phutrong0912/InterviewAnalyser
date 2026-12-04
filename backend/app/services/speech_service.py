@@ -46,7 +46,59 @@ def _whisper_model(backend):
         return _models[backend]
 
 
-def transcribe_with_whisper(audio_path: str) -> Dict[str, Any]:
+def _load_audio_pcm16k(audio_path: str):
+    """Load any audio file as 16kHz mono float32 numpy array via wave/ffmpeg.
+    Bypasses PyAV (av.open) compatibility issues in faster-whisper."""
+    import wave
+    import tempfile
+    import numpy as np
+
+    def _read_wav_16k(path: str):
+        with wave.open(path, "rb") as wf:
+            if wf.getnchannels() == 1 and wf.getframerate() == 16000 and wf.getsampwidth() == 2:
+                raw = wf.readframes(wf.getnframes())
+                return np.frombuffer(raw, dtype=np.int16).astype(np.float32) / 32768.0
+        return None
+
+    try:
+        pcm = _read_wav_16k(audio_path)
+        if pcm is not None:
+            return pcm
+    except Exception:
+        pass
+
+    ffmpeg_exe = "ffmpeg"
+    try:
+        import imageio_ffmpeg
+        ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        pass
+
+    tmp_wav = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as tf:
+            tmp_wav = tf.name
+        proc = subprocess.run(
+            [ffmpeg_exe, "-y", "-i", audio_path, "-ac", "1", "-ar", "16000", "-sample_fmt", "s16", "-f", "wav", tmp_wav],
+            capture_output=True,
+            timeout=60,
+        )
+        if proc.returncode == 0 and os.path.exists(tmp_wav):
+            pcm = _read_wav_16k(tmp_wav)
+            if pcm is not None:
+                return pcm
+    except Exception as exc:
+        logger.warning("ffmpeg PCM decode fallback failed: %s", exc)
+    finally:
+        if tmp_wav and os.path.exists(tmp_wav):
+            try:
+                os.unlink(tmp_wav)
+            except OSError:
+                pass
+    return audio_path
+
+
+def transcribe_with_whisper(audio_path: str, language: Optional[str] = None) -> Dict[str, Any]:
     """
     Transcribe audio using Whisper or faster-whisper.
     Returns dict with text, segments, duration.
@@ -62,7 +114,11 @@ def transcribe_with_whisper(audio_path: str) -> Dict[str, Any]:
     # Try faster-whisper first (use the best model already downloaded locally)
     try:
         model = _whisper_model("faster-whisper")
-        segments_iter, info = model.transcribe(audio_path, word_timestamps=True)
+        audio_input = _load_audio_pcm16k(audio_path)
+        transcribe_kwargs = {"word_timestamps": True}
+        if language:
+            transcribe_kwargs["language"] = language.split("-")[0].lower()
+        segments_iter, info = model.transcribe(audio_input, **transcribe_kwargs)
         all_segments = []
         all_words = []
         full_text = []
