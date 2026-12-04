@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { Sun, Moon, Monitor, Trash2, Check, Palette, SlidersHorizontal, Database, Shield } from 'lucide-react'
 import { useTheme } from '../App'
 import { getInterviews, deleteInterview } from '../api'
+import ConfirmDialog from '../components/ConfirmDialog'
+import { useToast } from '../components/Toast'
 
 /* ---------- Shared settings building blocks ---------- */
 
@@ -72,27 +74,33 @@ const DEFAULTS_KEY = 'iq-defaults'
 
 export default function SettingsPage() {
   const { preference, setPreference } = useTheme()
+  const toast = useToast()
   const [defaults, setDefaults] = useState(() => {
     try { return JSON.parse(localStorage.getItem(DEFAULTS_KEY) || '{}') } catch { return {} }
   })
   const [busy, setBusy] = useState(false)
   const [cleared, setCleared] = useState(false)
+  const [confirmOpen, setConfirmOpen] = useState(false)
 
   const saveDefaults = (next) => {
     const merged = { ...defaults, ...next }
     setDefaults(merged)
     localStorage.setItem(DEFAULTS_KEY, JSON.stringify(merged))
+    toast.success('Preferences saved')
   }
 
   const clearHistory = async () => {
-    if (!window.confirm('Delete ALL interviews and analysis history? This cannot be undone.')) return
     setBusy(true)
     setCleared(false)
     try {
       const { interviews } = await getInterviews(0, 500)
       for (const i of interviews || []) { try { await deleteInterview(i.id) } catch {} }
       setCleared(true)
+      setConfirmOpen(false)
+      toast.success('All interview history cleared')
       setTimeout(() => setCleared(false), 3000)
+    } catch {
+      toast.error('Failed to clear history. Please try again.')
     } finally { setBusy(false) }
   }
 
@@ -157,17 +165,28 @@ export default function SettingsPage() {
           title="Delete interview history"
           desc="Permanently removes every interview, video and analysis from this machine. This cannot be undone."
         >
-          <button className="btn btn-danger min-w-[130px] justify-center" onClick={clearHistory} disabled={busy}>
+          <button type="button" className="btn btn-danger min-w-[130px] justify-center" onClick={() => setConfirmOpen(true)} disabled={busy}>
             {busy ? (
-              <span className="inline-flex items-center gap-1.5"><Trash2 size={13} /> Deleting…</span>
+              <span className="inline-flex items-center gap-1.5"><Trash2 size={13} aria-hidden /> Deleting…</span>
             ) : cleared ? (
-              <span className="inline-flex items-center gap-1.5"><Check size={13} /> History cleared</span>
+              <span className="inline-flex items-center gap-1.5"><Check size={13} aria-hidden /> History cleared</span>
             ) : (
-              <span className="inline-flex items-center gap-1.5"><Trash2 size={13} /> Delete all</span>
+              <span className="inline-flex items-center gap-1.5"><Trash2 size={13} aria-hidden /> Delete all</span>
             )}
           </button>
         </Row>
       </Panel>
+
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Delete all interview history?"
+        description="This permanently removes every recorded interview, video, and analysis from this machine. This action cannot be undone."
+        confirmLabel="Delete all"
+        tone="danger"
+        busy={busy}
+        onConfirm={clearHistory}
+        onCancel={() => setConfirmOpen(false)}
+      />
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[12px] text-[var(--text-3)] px-1">
         <span className="inline-flex items-center gap-2"><Database size={13} /> Settings are stored locally on this device.</span>
