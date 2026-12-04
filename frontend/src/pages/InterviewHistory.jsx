@@ -1,8 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Search, Trash2, ArrowUpDown, Clapperboard, ArrowRight, Filter } from 'lucide-react'
+import { Search, Trash2, ArrowUpDown, Clapperboard, ArrowRight, Filter, RotateCcw } from 'lucide-react'
 import { getInterviews, deleteInterview } from '../api'
 import EmptyState from '../components/EmptyState'
+import ConfirmDialog from '../components/ConfirmDialog'
+import { useToast } from '../components/Toast'
 import { formatDate, timeAgo, scoreTone } from '../utils'
 
 function ScoreCell({ value }) {
@@ -17,12 +19,14 @@ function ScoreCell({ value }) {
 }
 
 export default function InterviewHistory() {
+  const toast = useToast()
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [sort, setSort] = useState('date')
   const [deleting, setDeleting] = useState(null)
+  const [pendingDelete, setPendingDelete] = useState(null)
 
   const load = async () => {
     setLoading(true)
@@ -50,11 +54,24 @@ export default function InterviewHistory() {
     return out
   }, [rows, query, status, sort])
 
-  const remove = async (i) => {
-    if (!window.confirm(`Delete "${i.title}" and its analysis?`)) return
-    setDeleting(i.id)
-    try { await deleteInterview(i.id); await load() } finally { setDeleting(null) }
+  const confirmRemove = async () => {
+    if (!pendingDelete) return
+    const target = pendingDelete
+    setDeleting(target.id)
+    try {
+      await deleteInterview(target.id)
+      setPendingDelete(null)
+      toast.success(`Deleted "${target.title}"`)
+      await load()
+    } catch {
+      toast.error('Could not delete interview. Please try again.')
+    } finally {
+      setDeleting(null)
+    }
   }
+
+  const hasFilters = Boolean(query.trim()) || status !== 'all'
+  const clearFilters = () => { setQuery(''); setStatus('all') }
 
   const completed = rows.filter((i) => i.status === 'completed').length
 
@@ -123,68 +140,143 @@ export default function InterviewHistory() {
               action={<Link to="/analyze" className="btn btn-primary">Analyze Interview <ArrowRight size={15} /></Link>}
             />
           ) : (
-            <EmptyState compact icon={Search} title="No matching interviews" description="Try a different search or clear the filters." />
+            <EmptyState
+              compact
+              icon={Search}
+              title="No matching interviews"
+              description="Try a different search term or reset your active filters."
+              action={hasFilters && (
+                <button type="button" onClick={clearFilters} className="btn btn-secondary btn-sm">
+                  <RotateCcw size={13} aria-hidden /> Clear filters
+                </button>
+              )}
+            />
           )
         ) : (
-          <div className="table-wrap">
-            <table className="data-table">
-              <thead>
-                <tr>
-                  <th>Interview</th>
-                  <th>Role</th>
-                  <th>Date</th>
-                  <th>
-                    <button
-                      className="inline-flex items-center gap-1 cursor-pointer hover:text-[var(--text-2)] transition-colors"
-                      onClick={() => setSort(sort === 'score' ? 'date' : 'score')}
-                    >
-                      Score <ArrowUpDown size={11} />
-                    </button>
-                  </th>
-                  <th>Communication</th>
-                  <th>Answer Quality</th>
-                  <th className="text-right">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filtered.map((i) => (
-                  <tr key={i.id}>
-                    <td className="max-w-[240px]">
+          <>
+            {/* Mobile card list */}
+            <div className="md:hidden divide-y divide-[var(--border-2)]">
+              {filtered.map((i) => (
+                <div key={i.id} className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
                       <p className="font-semibold text-[var(--text)] truncate">{i.title}</p>
-                      <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
-                        <span className={`badge ${i.status === 'completed' ? 'badge-green' : i.status === 'processing' ? 'badge-indigo' : i.status === 'failed' ? 'badge-red' : 'badge-gray'}`}>
-                          {i.status === 'completed' ? 'Completed' : i.status}
-                        </span>
-                        {i.is_demo && <span className="badge badge-amber">Demo</span>}
-                      </div>
-                    </td>
-                    <td className="text-[var(--text-2)] whitespace-nowrap">{i.target_role || '—'}</td>
-                    <td className="text-[var(--text-3)] whitespace-nowrap" title={formatDate(i.created_at)}>{timeAgo(i.created_at)}</td>
-                    <td><ScoreCell value={i.overall_score} /></td>
-                    <td><ScoreCell value={i.communication_score} /></td>
-                    <td><ScoreCell value={i.answer_quality_score} /></td>
-                    <td>
-                      <div className="flex items-center justify-end gap-1.5">
-                        {i.status === 'completed' && (
-                          <Link to={`/interview/${i.id}`} className="btn btn-secondary btn-sm">View</Link>
-                        )}
-                        <button
-                          className="btn btn-ghost btn-sm text-[var(--text-3)] hover:text-[var(--error)] hover:bg-[var(--error-bg)]"
-                          disabled={deleting === i.id}
-                          onClick={() => remove(i)}
-                          aria-label="Delete interview"
-                        >
-                          <Trash2 size={14} />
-                        </button>
-                      </div>
-                    </td>
+                      <p className="text-[12px] text-[var(--text-3)] mt-0.5">
+                        {i.target_role || 'General'} · <span title={formatDate(i.created_at)}>{timeAgo(i.created_at)}</span>
+                      </p>
+                    </div>
+                    <span className={`badge shrink-0 ${i.status === 'completed' ? 'badge-green' : i.status === 'processing' ? 'badge-indigo' : i.status === 'failed' ? 'badge-red' : 'badge-gray'}`}>
+                      {i.status === 'completed' ? 'Completed' : i.status}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-3 gap-2 rounded-xl p-2.5 bg-[var(--surface-2)] border border-[var(--border-2)]">
+                    <div>
+                      <p className="kicker">Score</p>
+                      <div className="mt-1"><ScoreCell value={i.overall_score} /></div>
+                    </div>
+                    <div>
+                      <p className="kicker">Comm</p>
+                      <div className="mt-1"><ScoreCell value={i.communication_score} /></div>
+                    </div>
+                    <div>
+                      <p className="kicker">Answers</p>
+                      <div className="mt-1"><ScoreCell value={i.answer_quality_score} /></div>
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-end gap-2">
+                    {i.status === 'completed' && (
+                      <Link to={`/interview/${i.id}`} className="btn btn-secondary btn-sm flex-1 justify-center">
+                        View Report <ArrowRight size={13} aria-hidden />
+                      </Link>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm text-[var(--text-3)] hover:text-[var(--error)] hover:bg-[var(--error-bg)]"
+                      disabled={deleting === i.id}
+                      onClick={() => setPendingDelete(i)}
+                      aria-label={`Delete ${i.title}`}
+                    >
+                      <Trash2 size={14} aria-hidden />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop table */}
+            <div className="hidden md:block table-wrap">
+              <table className="data-table">
+                <thead>
+                  <tr>
+                    <th>Interview</th>
+                    <th>Role</th>
+                    <th>Date</th>
+                    <th>
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 cursor-pointer hover:text-[var(--text-2)] transition-colors"
+                        onClick={() => setSort(sort === 'score' ? 'date' : 'score')}
+                      >
+                        Score <ArrowUpDown size={11} aria-hidden />
+                      </button>
+                    </th>
+                    <th>Communication</th>
+                    <th>Answer Quality</th>
+                    <th className="text-right">Actions</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody>
+                  {filtered.map((i) => (
+                    <tr key={i.id}>
+                      <td className="max-w-[240px]">
+                        <p className="font-semibold text-[var(--text)] truncate">{i.title}</p>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1.5">
+                          <span className={`badge ${i.status === 'completed' ? 'badge-green' : i.status === 'processing' ? 'badge-indigo' : i.status === 'failed' ? 'badge-red' : 'badge-gray'}`}>
+                            {i.status === 'completed' ? 'Completed' : i.status}
+                          </span>
+                          {i.is_demo && <span className="badge badge-amber">Demo</span>}
+                        </div>
+                      </td>
+                      <td className="text-[var(--text-2)] whitespace-nowrap">{i.target_role || '—'}</td>
+                      <td className="text-[var(--text-3)] whitespace-nowrap" title={formatDate(i.created_at)}>{timeAgo(i.created_at)}</td>
+                      <td><ScoreCell value={i.overall_score} /></td>
+                      <td><ScoreCell value={i.communication_score} /></td>
+                      <td><ScoreCell value={i.answer_quality_score} /></td>
+                      <td>
+                        <div className="flex items-center justify-end gap-1.5">
+                          {i.status === 'completed' && (
+                            <Link to={`/interview/${i.id}`} className="btn btn-secondary btn-sm">View</Link>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm text-[var(--text-3)] hover:text-[var(--error)] hover:bg-[var(--error-bg)]"
+                            disabled={deleting === i.id}
+                            onClick={() => setPendingDelete(i)}
+                            aria-label={`Delete ${i.title}`}
+                          >
+                            <Trash2 size={14} aria-hidden />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingDelete)}
+        title={`Delete "${pendingDelete?.title || 'interview'}"?`}
+        description="This permanently removes this interview recording and its analysis report."
+        confirmLabel="Delete"
+        tone="danger"
+        busy={Boolean(deleting)}
+        onConfirm={confirmRemove}
+        onCancel={() => setPendingDelete(null)}
+      />
     </div>
   )
 }
