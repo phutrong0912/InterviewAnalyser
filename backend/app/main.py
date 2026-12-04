@@ -72,6 +72,17 @@ app.include_router(live_interviews_router)
 app.include_router(coach_router)
 
 
+@app.get("/")
+async def root():
+    return {
+        "status": "ok",
+        "app": "InterviewIQ API",
+        "version": "1.0.0",
+        "health": "/api/health",
+        "docs": "/docs",
+    }
+
+
 @app.get("/api/health")
 async def health_check():
     return {"status": "healthy", "app": "InterviewIQ", "version": "1.0.0"}

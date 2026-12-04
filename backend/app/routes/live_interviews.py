@@ -100,12 +100,14 @@ def _transcribe_audio_bytes(content: bytes, language: str) -> dict:
             f.write(content)
             raw_tmp = Path(f.name)
         wav_tmp = raw_tmp.with_suffix(".wav")
-        ffmpeg_exe = "ffmpeg"
-        try:
-            import imageio_ffmpeg
-            ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
-        except Exception:
-            pass
+        import shutil
+        ffmpeg_exe = shutil.which("ffmpeg")
+        if not ffmpeg_exe:
+            try:
+                import imageio_ffmpeg
+                ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+            except Exception:
+                ffmpeg_exe = "ffmpeg"
         proc = subprocess.run(
             [ffmpeg_exe, "-y", "-i", str(raw_tmp), "-ac", "1", "-ar", "16000", "-f", "wav", str(wav_tmp)],
             capture_output=True,

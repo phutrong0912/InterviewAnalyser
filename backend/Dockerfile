@@ -2,9 +2,11 @@ FROM python:3.11-slim
 
 ENV PYTHONUNBUFFERED=1 \
     PIP_NO_CACHE_DIR=1 \
-    HF_HOME=/tmp/huggingface
+    HF_HOME=/tmp/huggingface \
+    WHISPER_MODEL=tiny \
+    WHISPER_THREADS=2
 
-# System dependencies (ffmpeg for audio/video extraction)
+# System dependencies (ffmpeg + ffprobe for audio/video processing)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     && rm -rf /var/lib/apt/lists/*
@@ -16,8 +18,10 @@ RUN pip install --upgrade pip && pip install -r requirements.txt
 
 COPY . .
 
-# Ensure writable runtime dirs for SQLite DB, uploads, models, and HF cache (HF Spaces runs non-root)
+# Pre-build the lightweight synthetic baseline model and ensure writable runtime dirs
+# (compatible with Render, Railway, VPS, and non-root Hugging Face Spaces containers)
 RUN mkdir -p /app/data /app/uploads /app/models /tmp/huggingface \
+    && python -c "from app.ml.train import train_and_evaluate; train_and_evaluate()" \
     && chmod -R 777 /app/data /app/uploads /app/models /tmp/huggingface
 
 EXPOSE 7860

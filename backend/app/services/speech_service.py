@@ -38,10 +38,14 @@ def _whisper_model(backend):
         if backend not in _models:
             if backend == "faster-whisper":
                 from faster_whisper import WhisperModel
-                model = WhisperModel(_best_cached_whisper_model(), device="cpu", compute_type="int8")
+                configured = (os.getenv("WHISPER_MODEL") or "").strip()
+                model_name = configured or _best_cached_whisper_model()
+                threads = max(1, int(os.getenv("WHISPER_THREADS", "2")))
+                logger.info("Loading faster-whisper model '%s' (int8, threads=%d)", model_name, threads)
+                model = WhisperModel(model_name, device="cpu", compute_type="int8", cpu_threads=threads)
             else:
                 import whisper
-                model = whisper.load_model("base")
+                model = whisper.load_model(os.getenv("WHISPER_MODEL", "base"))
             _models[backend] = model
         return _models[backend]
 
@@ -67,12 +71,14 @@ def _load_audio_pcm16k(audio_path: str):
     except Exception:
         pass
 
-    ffmpeg_exe = "ffmpeg"
-    try:
-        import imageio_ffmpeg
-        ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
-    except Exception:
-        pass
+    import shutil
+    ffmpeg_exe = shutil.which("ffmpeg")
+    if not ffmpeg_exe:
+        try:
+            import imageio_ffmpeg
+            ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            ffmpeg_exe = "ffmpeg"
 
     tmp_wav = None
     try:
