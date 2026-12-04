@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ArrowRight, Award, Target, Clapperboard, TrendingUp, TrendingDown, Minus, Video, Upload, Mic, FileVideo, History, Sparkles } from 'lucide-react'
+import { ArrowRight, Award, Target, Clapperboard, TrendingUp, TrendingDown, Minus, Video, Upload, Mic, FileVideo, History, MessagesSquare } from 'lucide-react'
 import { getDashboard, getInterviews } from '../api'
 import { greeting, timeAgo, scoreTone } from '../utils'
 import EmptyState from '../components/EmptyState'
@@ -15,7 +15,7 @@ function StatCell({ label, value, icon: Icon, tone, hint }) {
         <Icon size={15} style={{ color: tone || 'var(--accent-2)' }} />
       </div>
       <p
-        className="text-[30px] leading-none font-extrabold tracking-tight"
+        className="text-[30px] leading-none font-extrabold tracking-tight tabular-nums"
         style={{ fontFamily: 'var(--font-display)', color: tone || 'var(--text)' }}
       >
         {value}
@@ -96,82 +96,112 @@ export default function HomePage() {
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3 shrink-0">
-            <Link to="/analyze" className="cta-shine inline-flex items-center gap-2">
-              <Sparkles size={15} /> Start New Analysis
+            <Link to="/live-interview" className="cta-shine inline-flex items-center gap-2">
+              <Mic size={15} aria-hidden /> Start Live Interview
             </Link>
-            {hasData && (
-              <Link to="/progress" className="btn btn-secondary">
-                View Progress <ArrowRight size={15} />
-              </Link>
-            )}
+            <Link to={hasData ? '/progress' : '/analyze'} className="btn btn-secondary">
+              {hasData ? 'View Progress' : 'Upload Recording'} <ArrowRight size={15} aria-hidden />
+            </Link>
           </div>
         </div>
       </section>
 
       {/* ---------- Bento: start workflows + overview ---------- */}
       <div className="grid lg:grid-cols-5 gap-5 items-stretch">
-        <div className="lg:col-span-3">
-          <div className="panel-focus p-5 sm:p-6 h-full relative overflow-hidden">
+        <div className="lg:col-span-3 min-w-0">
+          <div className="panel-focus p-5 sm:p-6 h-full relative overflow-hidden flex flex-col">
             <div className="flex items-start justify-between gap-4 mb-5">
-              <div>
-                <h2 className="text-[17px] font-bold text-[var(--text)] tracking-tight">Start New Analysis</h2>
-                <p className="text-[12.5px] text-[var(--text-3)] mt-1">Choose how you want to practice — record now or analyze an existing recording.</p>
+              <div className="min-w-0">
+                <p className="kicker mb-1">Practice Modes</p>
+                <h2 className="text-[17px] font-bold text-[var(--text)] tracking-tight">Choose how you want to train</h2>
+                <p className="text-[12.5px] text-[var(--text-3)] mt-1">Record a live mock interview, analyze an existing video, or coach with AI.</p>
               </div>
               <span
                 className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border"
                 style={{ background: 'var(--grad)', borderColor: 'rgba(255,255,255,.14)', color: '#fff7f0', boxShadow: '0 8px 22px rgba(129,11,56,.4)' }}
+                aria-hidden
               >
                 <Video size={18} />
               </span>
             </div>
 
-            <div className="grid sm:grid-cols-2 gap-4">
-              {/* ---- OPTION 1: existing video upload (unchanged workflow) ---- */}
-              <div className="rounded-xl border p-4 flex flex-col" style={{ borderColor: 'var(--border-2)', background: 'var(--surface-2)' }}>
-                <span
-                  className="w-10 h-10 rounded-xl flex items-center justify-center border mb-3"
-                  style={{ background: 'var(--accent-bg)', borderColor: 'rgba(194,20,79,.28)', color: 'var(--accent)' }}
-                >
-                  <Upload size={17} />
-                </span>
+            <div className="grid sm:grid-cols-2 gap-4 flex-1">
+              {/* ---- OPTION 1: Video Upload ---- */}
+              <div className="rounded-xl border p-4 flex flex-col min-w-0 card-hover" style={{ borderColor: 'var(--border-2)', background: 'var(--surface-2)' }}>
+                <div className="flex items-center justify-between gap-2 mb-3">
+                  <span
+                    className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+                    style={{ background: 'var(--accent-bg)', borderColor: 'rgba(194,20,79,.28)', color: 'var(--accent)' }}
+                    aria-hidden
+                  >
+                    <Upload size={17} />
+                  </span>
+                  <span className="badge badge-gray">STAR · Speech</span>
+                </div>
                 <h3 className="text-[14.5px] font-bold text-[var(--text)]">Upload Video</h3>
-                <p className="text-[12.5px] text-[var(--text-3)] mt-1 mb-4 leading-relaxed flex-1">
-                  Analyze an existing interview recording.
+                <p className="text-[12.5px] text-[var(--text-2)] mt-1 mb-4 leading-relaxed flex-1">
+                  Analyze a recorded interview for pace, filler words, STAR structure and delivery.
                 </p>
                 <Link to="/analyze" className="btn btn-secondary btn-sm w-full justify-center">
-                  Upload Video <ArrowRight size={14} />
+                  Upload Video <ArrowRight size={14} aria-hidden />
                 </Link>
               </div>
 
-              {/* ---- OPTION 2: NEW — Live AI Interview ---- */}
+              {/* ---- OPTION 2: Live AI Interview ---- */}
               <div
-                className="rounded-xl border p-4 flex flex-col relative overflow-hidden group"
+                className="rounded-xl border p-4 flex flex-col min-w-0 relative overflow-hidden group card-hover"
                 style={{
-                  borderColor: 'rgba(194,20,79,.32)',
-                  background: 'linear-gradient(160deg, rgba(129,11,56,.20), rgba(84,26,26,.16))',
+                  borderColor: 'rgba(194,20,79,.36)',
+                  background: 'linear-gradient(160deg, rgba(129,11,56,.22), rgba(84,26,26,.16))',
                 }}
               >
                 <span className="glow-burgundy -top-12 -right-8 w-40 h-40 opacity-40 group-hover:opacity-70 transition-opacity" aria-hidden />
-                <span
-                  className="w-10 h-10 rounded-xl flex items-center justify-center border mb-3 relative"
-                  style={{ background: 'var(--grad)', borderColor: 'rgba(255,255,255,.16)', color: '#fff7f0', boxShadow: '0 6px 18px rgba(129,11,56,.45)' }}
-                >
-                  <Mic size={17} />
-                </span>
+                <div className="flex items-center justify-between gap-2 mb-3 relative">
+                  <span
+                    className="w-10 h-10 rounded-xl flex items-center justify-center border shrink-0"
+                    style={{ background: 'var(--grad)', borderColor: 'rgba(255,255,255,.16)', color: '#fff7f0', boxShadow: '0 6px 18px rgba(129,11,56,.45)' }}
+                    aria-hidden
+                  >
+                    <Mic size={17} />
+                  </span>
+                  <span className="badge badge-indigo">Real-time Mic</span>
+                </div>
                 <h3 className="text-[14.5px] font-bold text-[var(--text)] relative">Live Interview</h3>
-                <p className="text-[12.5px] text-[var(--text-3)] mt-1 mb-4 leading-relaxed flex-1 relative">
-                  Take an AI-powered live interview with your microphone.
+                <p className="text-[12.5px] text-[var(--text-2)] mt-1 mb-4 leading-relaxed flex-1 relative">
+                  Answer curated questions live with your microphone and receive instant scoring.
                 </p>
                 <Link to="/live-interview" className="btn btn-primary btn-sm w-full justify-center relative">
-                  Start Live <ArrowRight size={14} />
+                  Start Live <ArrowRight size={14} aria-hidden />
                 </Link>
               </div>
             </div>
 
+            {/* Quick AI Coach bar */}
+            <Link
+              to="/coach"
+              className="mt-4 flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 px-4 py-3 rounded-xl border border-[var(--border-2)] bg-[var(--surface-2)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-3)] transition-colors group min-w-0"
+            >
+              <div className="flex items-center gap-3 min-w-0 flex-1">
+                <span
+                  className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 border"
+                  style={{ background: 'var(--accent-bg)', borderColor: 'rgba(194,20,79,.26)', color: 'var(--accent)' }}
+                  aria-hidden
+                >
+                  <MessagesSquare size={15} />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-[13px] font-bold text-[var(--text)] truncate">Need quick feedback before recording?</p>
+                  <p className="text-[11.5px] text-[var(--text-3)] truncate">Practice answers and reduce filler words with AI Coach.</p>
+                </div>
+              </div>
+              <span className="text-[12px] font-bold text-[var(--accent)] inline-flex items-center gap-1 shrink-0">
+                Open Coach <ArrowRight size={13} className="transition-transform group-hover:translate-x-0.5" aria-hidden />
+              </span>
+            </Link>
           </div>
         </div>
 
-        <div className="lg:col-span-2">
+        <div className="lg:col-span-2 min-w-0">
           <div className="panel h-full overflow-hidden flex flex-col">
             <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border-2)]">
               <div>
