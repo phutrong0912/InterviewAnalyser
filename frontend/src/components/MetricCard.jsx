@@ -7,7 +7,7 @@ export default function MetricCard({ title, value, display, caption, tone, bar =
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="kicker mb-1.5 leading-snug">{title}</p>
-          <p className="text-[26px] font-extrabold leading-none tracking-tight text-[var(--text)]" style={{ fontFamily: 'var(--font-display)' }}>
+          <p className="text-[26px] font-extrabold leading-none tracking-tight text-[var(--text)] tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>
             {display ?? (value != null ? Math.round(value) : '—')}
             {value != null && <span className="text-[12.5px] font-semibold text-[var(--text-3)] ml-1">/100</span>}
           </p>

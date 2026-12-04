@@ -85,11 +85,12 @@ export default function UploadPanel({ file, onFile, onClear, compact }) {
                 </div>
               </div>
               <button
+                type="button"
                 onClick={() => { onClear(); setDuration(null) }}
-                className="p-1.5 rounded-md text-[var(--text-3)] hover:text-[var(--error)] hover:bg-[var(--error-bg)] transition-colors cursor-pointer"
+                className="w-9 h-9 inline-flex items-center justify-center rounded-lg text-[var(--text-3)] hover:text-[var(--error)] hover:bg-[var(--error-bg)] transition-colors cursor-pointer shrink-0"
                 aria-label="Remove video"
               >
-                <X size={15} />
+                <X size={16} aria-hidden />
               </button>
             </div>
             <p className="text-[12px] text-[var(--text-3)] mt-4 leading-relaxed">
@@ -104,7 +105,17 @@ export default function UploadPanel({ file, onFile, onClear, compact }) {
 
   return (
     <div
-      {...getRootProps()}
+      {...getRootProps({
+        role: 'button',
+        tabIndex: 0,
+        'aria-label': 'Upload interview video. Press Enter or Space to browse files, or drag and drop.',
+        onKeyDown: (e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault()
+            open()
+          }
+        },
+      })}
       onClick={open}
       className="relative rounded-2xl cursor-pointer transition-all duration-200 overflow-hidden group"
       style={{
@@ -154,7 +165,7 @@ export default function UploadPanel({ file, onFile, onClear, compact }) {
           <span className="text-[11.5px] text-[var(--text-3)] font-medium">· up to {MAX_MB} MB</span>
         </div>
 
-        {error && <p className="text-[12px] text-[var(--error)] flex items-center justify-center gap-1.5 mt-4"><AlertCircle size={13} /> {error}</p>}
+        {error && <p role="alert" className="text-[12px] text-[var(--error)] flex items-center justify-center gap-1.5 mt-4"><AlertCircle size={13} aria-hidden /> {error}</p>}
       </div>
     </div>
   )

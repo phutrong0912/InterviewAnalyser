@@ -29,7 +29,7 @@ function Brand({ compact }) {
           <span className="block text-[15px] font-extrabold tracking-tight text-[var(--text)] leading-none truncate">
             InterviewIQ
           </span>
-          <span className="hidden sm:block text-[9.5px] font-semibold uppercase tracking-[.19em] text-[var(--text-3)] mt-1">
+          <span className="hidden xl:block text-[9.5px] font-semibold uppercase tracking-[.19em] text-[var(--text-3)] mt-1">
             Performance Intelligence
           </span>
         </span>
@@ -46,10 +46,16 @@ export default function Layout() {
   // Close the drawer whenever the route changes
   useEffect(() => { setOpen(false) }, [location.pathname])
 
-  // Lock scroll behind the drawer
+  // Lock scroll & support Escape key behind the drawer
   useEffect(() => {
     document.body.style.overflow = open ? 'hidden' : ''
-    return () => { document.body.style.overflow = '' }
+    if (!open) return () => { document.body.style.overflow = '' }
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.body.style.overflow = ''
+      window.removeEventListener('keydown', onKey)
+    }
   }, [open])
 
   const toggleTheme = () => setPreference(dark ? 'light' : 'dark')
@@ -59,60 +65,70 @@ export default function Layout() {
 
   return (
     <div className="relative min-h-screen flex flex-col">
+      <a href="#main-content" className="skip-link">Skip to main content</a>
       {/* Atmosphere — near-black canvas, burgundy bloom, technical grid */}
       <div className="noir-atmosphere" aria-hidden />
       <div className="noir-grid" aria-hidden />
 
       <header className="sticky top-0 z-40 px-3 sm:px-5 pt-3 sm:pt-4 pb-2">
-        <nav className="nav-pill mx-auto max-w-[1180px] flex items-center gap-2 pl-3 pr-2 py-2 sm:pl-4 sm:pr-2.5">
+        <nav aria-label="Primary" className="nav-pill mx-auto max-w-[1180px] flex items-center gap-2 pl-3 pr-2 py-1.5 sm:pl-4 sm:pr-2.5">
           <Brand />
 
           {/* Inline navigation — desktop */}
-          <div className="hidden md:flex items-center gap-1 mx-auto">
+          <div className="hidden lg:flex items-center gap-0.5 xl:gap-1 mx-auto">
             {NAV.map(({ to, label, icon: Icon, end }) => (
               <NavLink key={to} to={to} end={end} className="nav-link">
-                <Icon size={14.5} strokeWidth={2.1} />
+                <Icon size={14.5} strokeWidth={2.1} aria-hidden />
                 {label}
               </NavLink>
             ))}
           </div>
 
-          <div className="flex items-center gap-1 ml-auto md:ml-0">
+          <div className="flex items-center gap-1 ml-auto lg:ml-0 shrink-0">
             <Link
               to="/analyze"
-              className="hidden lg:inline-flex btn btn-primary btn-sm"
+              className="hidden xl:inline-flex btn btn-primary btn-sm"
             >
               New Analysis
             </Link>
-            <Link
+            <NavLink
               to="/settings"
-              className="hidden md:inline-flex p-2 rounded-full text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--accent-bg-2)] transition-colors duration-200"
+              className={({ isActive }) =>
+                `hidden lg:inline-flex w-10 h-10 items-center justify-center rounded-full transition-colors duration-200 ${
+                  isActive
+                    ? 'bg-[var(--accent-bg)] text-[var(--accent)] border border-[var(--accent)]/30'
+                    : 'text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--accent-bg-2)]'
+                }`
+              }
               aria-label="Settings"
               title="Settings"
             >
-              <Settings size={17} />
-            </Link>
+              <Settings size={17} aria-hidden />
+            </NavLink>
             <button
+              type="button"
               onClick={toggleTheme}
-              className="p-2 rounded-full text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--accent-bg-2)] transition-colors duration-200 cursor-pointer"
+              className="w-10 h-10 inline-flex items-center justify-center rounded-full text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--accent-bg-2)] transition-colors duration-200 cursor-pointer"
               aria-label={themeLabel}
               title={themeLabel}
             >
-              <ThemeIcon size={17} />
+              <ThemeIcon size={17} aria-hidden />
             </button>
             <button
+              type="button"
               onClick={() => setOpen(true)}
-              className="md:hidden p-2 rounded-full text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--accent-bg-2)] transition-colors duration-200 cursor-pointer"
+              className="lg:hidden w-10 h-10 inline-flex items-center justify-center rounded-full text-[var(--text-2)] hover:text-[var(--text)] hover:bg-[var(--accent-bg-2)] transition-colors duration-200 cursor-pointer"
               aria-label="Open menu"
               aria-expanded={open}
+              aria-controls="mobile-nav-drawer"
             >
-              <Menu size={19} />
+              <Menu size={19} aria-hidden />
             </button>
           </div>
         </nav>
       </header>
 
-      <main className="relative z-10 flex-1 min-w-0">
+      <main id="main-content" tabIndex={-1} className="relative z-10 flex-1 min-w-0 outline-none">
         <div className="w-full max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-12 lg:pt-8 lg:pb-20">
           <Outlet />
         </div>
@@ -129,11 +145,19 @@ export default function Layout() {
         </div>
       </footer>
 
-      {/* Slide-in menu — small screens */}
-      <div className={`fixed inset-0 z-50 md:hidden ${open ? '' : 'invisible'}`} aria-hidden={!open}>
+      {/* Slide-in menu — small & tablet screens */}
+      <div
+        id="mobile-nav-drawer"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Navigation menu"
+        className={`fixed inset-0 z-50 lg:hidden ${open ? '' : 'invisible pointer-events-none'}`}
+        aria-hidden={!open}
+      >
         <div
           onClick={() => setOpen(false)}
           className={`absolute inset-0 bg-black/70 backdrop-blur-[3px] transition-opacity duration-300 ${open ? 'opacity-100' : 'opacity-0'}`}
+          aria-hidden
         />
         <div
           className={`drawer-panel absolute inset-y-0 right-0 w-[292px] max-w-[86vw] flex flex-col transition-transform duration-300 ease-out ${open ? 'translate-x-0' : 'translate-x-full'}`}
@@ -141,11 +165,12 @@ export default function Layout() {
           <div className="flex items-center justify-between px-4 pt-4 pb-3 border-b border-[var(--border-2)]">
             <Brand />
             <button
+              type="button"
               onClick={() => setOpen(false)}
-              className="p-2 rounded-full text-[var(--text-2)] hover:bg-[var(--accent-bg-2)] hover:text-[var(--text)] transition-colors"
+              className="w-10 h-10 inline-flex items-center justify-center rounded-full text-[var(--text-2)] hover:bg-[var(--accent-bg-2)] hover:text-[var(--text)] transition-colors cursor-pointer"
               aria-label="Close menu"
             >
-              <X size={18} />
+              <X size={18} aria-hidden />
             </button>
           </div>
 
