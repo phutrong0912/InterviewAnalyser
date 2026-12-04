@@ -133,7 +133,15 @@ export default function AnalyzeInterview() {
           </div>
 
           {/* progress meter */}
-          <div className="bar-track mb-5" style={{ height: 6 }}>
+          <div
+            className="bar-track mb-5"
+            style={{ height: 6 }}
+            role="progressbar"
+            aria-valuenow={pct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={phase === 'uploading' ? 'Uploading interview video' : `Analysis progress: ${PIPELINE[stageIdx]?.label || 'Processing'}`}
+          >
             <div
               className="bar-fill"
               style={{ width: `${pct}%`, background: 'linear-gradient(90deg, #810b38, #c2144f)', boxShadow: '0 0 16px rgba(194,20,79,.55)' }}
@@ -204,6 +212,7 @@ export default function AnalyzeInterview() {
 
       {error && (
         <div
+          role="alert"
           className="rounded-xl px-4 py-3.5 text-[13px] flex items-start gap-3 border"
           style={{ borderColor: 'rgba(239,106,95,.35)', background: 'var(--error-bg)', color: 'var(--error)' }}
         >

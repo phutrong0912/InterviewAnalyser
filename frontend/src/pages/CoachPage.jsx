@@ -94,11 +94,12 @@ function Bubble({ msg, onSpeak }) {
         </div>
         {!isUser && (
           <button
+            type="button"
             onClick={() => onSpeak?.(msg.content)}
-            className="mt-1 ml-1 text-[10.5px] text-[var(--text-3)] hover:text-[var(--accent)] inline-flex items-center gap-1 transition-colors"
+            className="mt-1.5 ml-1 px-2 py-1 rounded-md text-[11px] font-medium text-[var(--text-3)] hover:text-[var(--accent)] hover:bg-[var(--accent-bg-2)] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             title="Read aloud"
           >
-            <Volume2 size={11} /> Listen
+            <Volume2 size={12} aria-hidden /> Listen
           </button>
         )}
       </div>
