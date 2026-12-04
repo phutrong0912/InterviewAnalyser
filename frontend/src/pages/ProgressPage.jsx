@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { TrendingUp, TrendingDown, Clapperboard, Award, ArrowRight, LineChart as LineChartIcon, Minus } from 'lucide-react'
 import { getProgress } from '../api'
 import EmptyState from '../components/EmptyState'
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
+import { LineChart, Line, AreaChart, Area, ReferenceLine, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 
 function Kpi({ label, value, sub, icon: Icon, tone }) {
   return (
@@ -12,7 +12,7 @@ function Kpi({ label, value, sub, icon: Icon, tone }) {
         <p className="kicker">{label}</p>
         <Icon size={15} style={{ color: tone || 'var(--accent-2)' }} />
       </div>
-      <p className="text-[28px] font-extrabold tracking-tight leading-none" style={{ fontFamily: 'var(--font-display)', color: tone || 'var(--text)' }}>
+      <p className="text-[28px] font-extrabold tracking-tight leading-none tabular-nums" style={{ fontFamily: 'var(--font-display)', color: tone || 'var(--text)' }}>
         {value}
       </p>
       {sub && <p className="text-[11.5px] text-[var(--text-3)] mt-2 truncate">{sub}</p>}
@@ -158,21 +158,40 @@ export default function ProgressPage() {
           </span>
         </div>
         <ResponsiveContainer width="100%" height={280}>
-          <LineChart data={series} margin={{ top: 5, right: 12, bottom: 0, left: -22 }}>
+          <AreaChart data={series} margin={{ top: 10, right: 12, bottom: 0, left: -22 }}>
+            <defs>
+              <linearGradient id="overallAreaFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor="#c2144f" stopOpacity={0.34} />
+                <stop offset="95%" stopColor="#c2144f" stopOpacity={0} />
+              </linearGradient>
+            </defs>
             <CartesianGrid strokeDasharray="3 3" stroke="var(--border-2)" vertical={false} />
             <XAxis dataKey="name" tick={{ fill: 'var(--text-3)', fontSize: 11.5 }} axisLine={false} tickLine={false} />
             <YAxis domain={[0, 100]} tick={{ fill: 'var(--text-3)', fontSize: 11.5 }} axisLine={false} tickLine={false} />
-            <Tooltip contentStyle={tooltipStyle} labelStyle={{ color: 'var(--text-2)', fontWeight: 600 }} itemStyle={{ color: 'var(--text)' }} />
-            <Line
+            <ReferenceLine
+              y={80}
+              stroke="var(--success)"
+              strokeDasharray="4 4"
+              strokeOpacity={0.55}
+              label={{ value: 'Strong · 80', position: 'insideTopRight', fill: 'var(--success)', fontSize: 11 }}
+            />
+            <Tooltip
+              contentStyle={tooltipStyle}
+              labelStyle={{ color: 'var(--text-2)', fontWeight: 600 }}
+              itemStyle={{ color: 'var(--text)' }}
+              labelFormatter={(_, payload) => payload?.[0]?.payload?.full || ''}
+            />
+            <Area
               type="monotone"
               dataKey="score"
-              name="Overall"
+              name="Overall Score"
               stroke="#c2144f"
               strokeWidth={2.6}
+              fill="url(#overallAreaFill)"
               dot={{ r: 4, fill: 'var(--surface)', stroke: '#c2144f', strokeWidth: 2 }}
-              activeDot={{ r: 5.5, fill: '#c2144f' }}
+              activeDot={{ r: 6, fill: '#c2144f', stroke: '#fff7f0', strokeWidth: 2 }}
             />
-          </LineChart>
+          </AreaChart>
         </ResponsiveContainer>
       </div>
 
