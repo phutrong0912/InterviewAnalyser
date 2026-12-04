@@ -1,7 +1,17 @@
 import axios from 'axios'
 
+// Empty locally (uses Vite/serve_frontend /api proxy).
+// On Vercel, set VITE_API_URL to your deployed backend origin (e.g. https://your-backend.hf.space).
+const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
+
+export const apiUrl = (path) => {
+  if (!path) return ''
+  if (/^https?:\/\//i.test(path)) return path
+  return `${API_ORIGIN}${path.startsWith('/') ? path : `/${path}`}`
+}
+
 const api = axios.create({
-  baseURL: '/api',
+  baseURL: `${API_ORIGIN}/api`,
   timeout: 300000, // 5 min for large uploads
 })
 
@@ -44,9 +54,9 @@ export const getTranscript = async (id) => {
   return res.data
 }
 
-export const getVideoUrl = (id) => `/api/interviews/${id}/video`
+export const getVideoUrl = (id) => apiUrl(`/api/interviews/${id}/video`)
 
-export const getPdfUrl = (id) => `/api/interviews/${id}/pdf`
+export const getPdfUrl = (id) => apiUrl(`/api/interviews/${id}/pdf`)
 
 export const getTimeline = async (id) => {
   const res = await api.get(`/interviews/${id}/timeline`)

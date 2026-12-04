@@ -6,6 +6,7 @@ import {
   RotateCcw, Home as HomeIcon, Gauge, FlipHorizontal2,
 } from 'lucide-react'
 import { scoreTone, formatTimecode, formatDuration } from '../utils'
+import { apiUrl } from '../api'
 import {
   getLiveDatasetInfo, startLiveSession, submitLiveAnswer,
   finishLiveSession, abandonLiveSession, saveLiveAudio,
@@ -766,7 +767,7 @@ function ResultsView({ report, onRestart }) {
                 <div className="p-4 rounded-xl border" style={{ borderColor: 'var(--border-2)', background: 'var(--surface-2)' }}>
                   <p className="kicker mb-2">Your answer</p>
                   <p className="text-[13px] text-[var(--text-2)] leading-relaxed">{r.candidate_answer || <span className="italic text-[var(--text-3)]">(no answer captured)</span>}</p>
-                  {r.audio_url && <audio className="mt-2 w-full" controls preload="none" src={r.audio_url} aria-label={`Playback for answer ${i + 1}`} />}
+                  {r.audio_url && <audio className="mt-2 w-full" controls preload="none" src={apiUrl(r.audio_url)} aria-label={`Playback for answer ${i + 1}`} />}
                 </div>
                 <div className="p-4 rounded-xl border" style={{ borderColor: 'rgba(194,20,79,.25)', background: 'var(--accent-bg)' }}>
                   <p className="kicker mb-2">Expected answer</p>
