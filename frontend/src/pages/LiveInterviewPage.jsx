@@ -117,8 +117,9 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
   const [camEnabled, setCamEnabled] = useState(true)
   const [micEnabled, setMicEnabled] = useState(true)
   const [mirrored, setMirrored] = useState(true)
-  const selected = categories.filter((category) => dataset?.categories.includes(category))
-  const filters = dataset?.filters || []
+  const datasetCategories = Array.isArray(dataset?.categories) ? dataset.categories : []
+  const selected = categories.filter((category) => datasetCategories.includes(category))
+  const filters = Array.isArray(dataset?.filters) ? dataset.filters : []
   const available = filters.filter((q) => (!selected.length || selected.includes(q.category))
     && (!difficulty || q.difficulty.toLowerCase() === difficulty.toLowerCase())).length
   const maxQuestions = Math.min(40, available)
@@ -278,7 +279,7 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
               )}
             </div>
             <div className="flex flex-wrap gap-2">
-              {dataset?.categories.map((category) => {
+              {datasetCategories.map((category) => {
                 const active = selected.includes(category)
                 return (
                   <button
