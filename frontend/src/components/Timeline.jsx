@@ -11,40 +11,42 @@ export default function Timeline({ events = [], duration, onSeek, activeTime }) 
   if (!events?.length) {
     return <div className="py-6 text-center text-[13px] text-[var(--text-3)]">No timestamped events detected.</div>
   }
-  const dur = duration || events[events.length - 1]?.timestamp + 10 || 60
   const sorted = [...events].sort((a, b) => a.timestamp - b.timestamp)
+  const maxTs = sorted[sorted.length - 1]?.timestamp || 0
+  const dur = Math.max(duration || 0, maxTs > 0 ? maxTs + 5 : 0, 60)
 
   return (
     <div>
       {/* Scaled track */}
-      <div className="relative h-10 rounded-lg overflow-hidden border border-[var(--border)] bg-[var(--surface-2)]">
-        <div className="absolute inset-0 flex">
+      <div className="relative h-10 rounded-lg overflow-hidden border border-[var(--border)] bg-[var(--surface-2)] flex items-center">
+        <div className="relative flex-1 h-full">
           {[0.25, 0.5, 0.75].map((p) => (
-            <div key={p} className="border-l border-dashed border-[var(--border)] h-full" style={{ marginLeft: `${p * 100}%` }} />
+            <div key={p} className="absolute inset-y-0 border-l border-dashed border-[var(--border)]" style={{ left: `${p * 100}%` }} aria-hidden />
           ))}
+          {sorted.map((ev, i) => {
+            const meta = TYPE_META[ev.type] || { color: 'var(--text-3)', label: ev.type }
+            const left = Math.min(96, Math.max(2, (ev.timestamp / dur) * 100))
+            const isActive = activeTime != null && Math.abs(activeTime - ev.timestamp) < 2
+            return (
+              <button
+                key={i}
+                type="button"
+                title={ev.description}
+                onClick={() => onSeek?.(ev.timestamp)}
+                aria-label={ev.description}
+                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3 h-3 rounded-full border-2 border-[var(--surface)] hover:scale-125 transition-transform cursor-pointer"
+                style={{ left: `${left}%`, background: meta.color, boxShadow: isActive ? `0 0 0 4px ${meta.color}44` : undefined }}
+              />
+            )
+          })}
         </div>
+        <span className="px-2.5 h-full flex items-center border-l border-[var(--border-2)] bg-[var(--surface-2)] text-[10.5px] font-semibold tabular-nums text-[var(--text-3)] shrink-0">
+          {formatDuration(duration || dur)}
+        </span>
         <div
-          className="absolute inset-x-0 bottom-0 h-[3px]"
+          className="absolute inset-x-0 bottom-0 h-[3px] pointer-events-none"
           style={{ background: 'linear-gradient(90deg, rgba(129,11,56,.75), rgba(194,20,79,.35), transparent)' }}
         />
-        {sorted.map((ev, i) => {
-          const meta = TYPE_META[ev.type] || { color: 'var(--text-3)', label: ev.type }
-          const left = Math.min(96, Math.max(1, (ev.timestamp / dur) * 100))
-          const isActive = activeTime != null && Math.abs(activeTime - ev.timestamp) < 2
-          return (
-            <button
-              key={i}
-              title={ev.description}
-              onClick={() => onSeek?.(ev.timestamp)}
-              aria-label={ev.description}
-              className="absolute top-1/2 -translate-y-1/2 w-3 h-3 rounded-full border-2 border-[var(--surface)] hover:scale-125 transition-transform cursor-pointer"
-              style={{ left: `${left}%`, background: meta.color, boxShadow: isActive ? `0 0 0 4px ${meta.color}44` : undefined }}
-            />
-          )
-        })}
-        <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10.5px] font-semibold tabular-nums text-[var(--text-3)]">
-          {formatDuration(dur)}
-        </span>
       </div>
 
       {/* Legend */}

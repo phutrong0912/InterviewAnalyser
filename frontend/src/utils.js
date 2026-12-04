@@ -1,18 +1,27 @@
+function parseIso(iso) {
+  if (!iso) return null
+  const s = String(iso).trim()
+  // Backend stores naive UTC timestamps (datetime.utcnow) without a trailing Z.
+  const hasZone = /([zZ]|[+-]\d{2}:?\d{2})$/.test(s)
+  return new Date(hasZone ? s : `${s}Z`)
+}
+
 export function formatDate(iso) {
-  if (!iso) return '—'
-  const d = new Date(iso)
+  const d = parseIso(iso)
+  if (!d || Number.isNaN(d.getTime())) return '—'
   return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' })
 }
 
 export function formatDateTime(iso) {
-  if (!iso) return '—'
-  const d = new Date(iso)
+  const d = parseIso(iso)
+  if (!d || Number.isNaN(d.getTime())) return '—'
   return d.toLocaleString(undefined, { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit' })
 }
 
 export function timeAgo(iso) {
-  if (!iso) return ''
-  const s = (Date.now() - new Date(iso).getTime()) / 1000
+  const d = parseIso(iso)
+  if (!d || Number.isNaN(d.getTime())) return ''
+  const s = Math.max(0, (Date.now() - d.getTime()) / 1000)
   if (s < 60) return 'just now'
   if (s < 3600) return `${Math.floor(s / 60)}m ago`
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`

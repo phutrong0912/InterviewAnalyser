@@ -293,7 +293,7 @@ def generate_coaching_feedback(
 
 def generate_overall_assessment(scores: Dict[str, float]) -> str:
     """Generate overall assessment text."""
-    overall = scores.get("communication_score", 70)
+    overall = scores.get("overall_score", scores.get("communication_score", 70))
     if overall >= 90:
         return ("Excellent interview performance! Your communication is clear and confident, "
                 "answers are well-structured, and you demonstrate strong professional presence.")
