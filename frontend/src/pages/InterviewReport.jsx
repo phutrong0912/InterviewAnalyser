@@ -519,9 +519,9 @@ export default function InterviewReport() {
             <div className="rounded-xl overflow-hidden border border-[var(--border)] bg-black aspect-video flex items-center justify-center">
               {d.is_demo ? (
                 <div className="text-center px-6">
-                  <Film size={26} className="mx-auto mb-2 text-[var(--text-3)]" />
-                  <p className="text-[13px] font-semibold text-[var(--text-2)]">Demo interview</p>
-                  <p className="text-[12px] text-[var(--text-3)] mt-1">Timeline events below are generated from the sample transcript.</p>
+                  <Film size={26} className="mx-auto mb-2 text-[#d6c9bc]/80" aria-hidden />
+                  <p className="text-[13.5px] font-semibold text-[#f6efe6]">Demo interview</p>
+                  <p className="text-[12px] text-[#d6c9bc]/75 mt-1">Timeline events below are generated from the sample transcript.</p>
                 </div>
               ) : (
                 <video ref={videoRef} controls className="w-full h-full object-contain" src={getVideoUrl(d.id)} onTimeUpdate={(e) => setActiveTime(e.target.currentTime)} />
