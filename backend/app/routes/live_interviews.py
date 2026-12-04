@@ -8,12 +8,15 @@ semantic comparison. Sessions are stored in their own table so the existing
 video-upload tables/workflow remain untouched.
 """
 import logging
+import subprocess
+from collections import OrderedDict
 from typing import Literal, Optional
 from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
@@ -23,6 +26,7 @@ from app.models.models import LiveInterviewSession
 from app.services import live_dataset_service as ds
 from app.services import live_eval_service as ev
 from app.services.live_practice_questions import questions_by_id, questions_for
+from app.services.speech_service import transcribe_with_whisper
 from app.ml import live_bridge
 
 logger = logging.getLogger(__name__)
@@ -74,6 +78,63 @@ class AnswerResponse(BaseModel):
     total_questions: int = 0
 
 
+class TtsRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=1500)
+    language: Literal["en-US", "vi-VN"] = "en-US"
+
+
+_TTS_VOICES = {
+    "en-US": "en-US-AriaNeural",
+    "vi-VN": "vi-VN-HoaiMyNeural",
+}
+_TTS_CACHE: OrderedDict[str, bytes] = OrderedDict()
+_TTS_CACHE_MAX = 64
+
+
+def _transcribe_audio_bytes(content: bytes, language: str) -> dict:
+    """Convert uploaded mic audio to 16kHz mono WAV and run local Whisper."""
+    raw_tmp = None
+    wav_tmp = None
+    try:
+        with NamedTemporaryFile(suffix=".webm", delete=False) as f:
+            f.write(content)
+            raw_tmp = Path(f.name)
+        wav_tmp = raw_tmp.with_suffix(".wav")
+        ffmpeg_exe = "ffmpeg"
+        try:
+            import imageio_ffmpeg
+            ffmpeg_exe = imageio_ffmpeg.get_ffmpeg_exe()
+        except Exception:
+            pass
+        proc = subprocess.run(
+            [ffmpeg_exe, "-y", "-i", str(raw_tmp), "-ac", "1", "-ar", "16000", "-f", "wav", str(wav_tmp)],
+            capture_output=True,
+            timeout=30,
+        )
+        target = str(wav_tmp) if proc.returncode == 0 and wav_tmp.exists() and wav_tmp.stat().st_size > 44 else str(raw_tmp)
+        res = transcribe_with_whisper(target, language=language)
+        words = res.get("words") or []
+        pause_count = 0
+        pause_seconds = 0.0
+        for prev, curr in zip(words, words[1:]):
+            gap = (curr.get("start", 0.0) or 0.0) - (prev.get("end", 0.0) or 0.0)
+            if gap >= 1.5:
+                pause_count += 1
+                pause_seconds += gap
+        return {
+            "text": (res.get("text") or "").strip(),
+            "duration": round(float(res.get("duration") or 0.0), 2),
+            "pause_count": pause_count,
+            "pause_seconds_total": round(pause_seconds, 2),
+            "method": res.get("method", "none"),
+        }
+    finally:
+        if raw_tmp:
+            raw_tmp.unlink(missing_ok=True)
+        if wav_tmp:
+            wav_tmp.unlink(missing_ok=True)
+
+
 # Kept for backwards compatibility with the older per-answer evaluation flow
 # (any external client that consumed the per-answer scores via /report). The
 # live page no longer calls it.
@@ -107,6 +168,79 @@ async def get_dataset_info(language: Literal["en-US", "vi-VN"] = "en-US"):
         "filters": [{"category": q["category"], "difficulty": q["difficulty"]} for q in questions],
         "source": "mock_interview_dataset_test.csv" if language == "en-US" and ds.load_dataset() else "built-in",
     }
+
+
+@router.post("/transcribe")
+async def transcribe_live_audio(
+    audio: UploadFile = File(...),
+    language: Literal["en-US", "vi-VN"] = Form("en-US"),
+):
+    """Transcribe a recorded microphone answer locally using faster-whisper.
+    Used automatically when browser Web Speech API is unavailable or hits network errors."""
+    content = await audio.read(16 * 1024 * 1024 + 1)
+    if not content or len(content) > 16 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Audio must be between 1 byte and 16 MB")
+    try:
+        return await run_in_threadpool(_transcribe_audio_bytes, content, language)
+    except Exception as exc:
+        logger.warning("Local live transcription failed: %s", exc)
+        raise HTTPException(status_code=500, detail="Local speech transcription failed")
+
+
+def _synthesize_gtts(text: str, language: str) -> bytes:
+    from io import BytesIO
+    from gtts import gTTS
+    lang_code = "vi" if language.startswith("vi") else "en"
+    buf = BytesIO()
+    gTTS(text=text, lang=lang_code).write_to_fp(buf)
+    return buf.getvalue()
+
+
+@router.post("/tts")
+async def synthesize_question_audio(req: TtsRequest):
+    """Synthesize natural spoken audio (MP3) for a question so Read Aloud works
+    reliably on Linux/Chromium where browser speechSynthesis has no installed voices."""
+    clean_text = req.text.strip()
+    key = sha256(f"{req.language}:{clean_text}".encode("utf-8")).hexdigest()
+    cached = _TTS_CACHE.get(key)
+    if cached is not None:
+        _TTS_CACHE.move_to_end(key)
+        return Response(content=cached, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+    audio_bytes = b""
+    # 1. Primary: edge-tts Neural voice (with 1 quick retry on transient WS close)
+    try:
+        import edge_tts
+        voice = _TTS_VOICES.get(req.language, "en-US-AriaNeural")
+        for attempt in range(2):
+            try:
+                comm = edge_tts.Communicate(clean_text, voice)
+                buf = bytearray()
+                async for chunk in comm.stream():
+                    if chunk["type"] == "audio":
+                        buf.extend(chunk["data"])
+                if buf:
+                    audio_bytes = bytes(buf)
+                    break
+            except Exception as exc:
+                logger.warning("edge-tts attempt %d failed: %s", attempt + 1, exc)
+    except ImportError:
+        pass
+
+    # 2. Fallback: gTTS (reliable HTTPS MP3 for both English and Vietnamese)
+    if not audio_bytes:
+        try:
+            audio_bytes = await run_in_threadpool(_synthesize_gtts, clean_text, req.language)
+        except Exception as exc:
+            logger.warning("gTTS fallback failed: %s", exc)
+
+    if not audio_bytes:
+        raise HTTPException(status_code=503, detail="Text-to-speech service unavailable")
+
+    _TTS_CACHE[key] = audio_bytes
+    if len(_TTS_CACHE) > _TTS_CACHE_MAX:
+        _TTS_CACHE.popitem(last=False)
+    return Response(content=audio_bytes, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
 
 
 @router.post("/start", response_model=LiveStartResponse)
