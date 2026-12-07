@@ -5,8 +5,27 @@ from datetime import datetime
 Base = declarative_base()
 
 
+class User(Base):
+    __tablename__ = "users"
+
+    id = Column(Integer, primary_key=True)
+    email = Column(String(254), nullable=False, unique=True)
+    name = Column(String(80), nullable=False)
+    password_hash = Column(String(160), nullable=False)
+
+
+class LoginSession(Base):
+    __tablename__ = "login_sessions"
+
+    token_hash = Column(String(64), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    expires_at = Column(DateTime, nullable=False)
+
+
 class Interview(Base):
     __tablename__ = "interviews"
+
+    user_id = Column(Integer, ForeignKey("users.id"), index=True)
 
     id = Column(Integer, primary_key=True, index=True)
     title = Column(String(255), default="Interview Session")
@@ -145,6 +164,8 @@ class LiveInterviewSession(Base):
 
     __tablename__ = "live_interview_sessions"
 
+    user_id = Column(Integer, ForeignKey("users.id"), index=True)
+
     id = Column(Integer, primary_key=True, index=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     status = Column(String(50), default="in_progress")  # in_progress, completed, abandoned
@@ -184,6 +205,8 @@ class CoachSession(Base):
     """
 
     __tablename__ = "coach_sessions"
+
+    user_id = Column(Integer, ForeignKey("users.id"), index=True)
 
     id = Column(Integer, primary_key=True, index=True)
     created_at = Column(DateTime, default=datetime.utcnow)

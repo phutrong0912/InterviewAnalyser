@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.routes.auth import CurrentUser, current_user
 from app.database.database import DATABASE_DIR, get_db
 from app.models.models import LiveInterviewSession
 from app.services import live_dataset_service as ds
@@ -172,7 +173,7 @@ async def get_dataset_info(language: Literal["en-US", "vi-VN"] = "en-US"):
     }
 
 
-@router.post("/transcribe")
+@router.post("/transcribe", dependencies=[Depends(current_user)])
 async def transcribe_live_audio(
     audio: UploadFile = File(...),
     language: Literal["en-US", "vi-VN"] = Form("en-US"),
@@ -198,7 +199,7 @@ def _synthesize_gtts(text: str, language: str) -> bytes:
     return buf.getvalue()
 
 
-@router.post("/tts")
+@router.post("/tts", dependencies=[Depends(current_user)])
 async def synthesize_question_audio(req: TtsRequest):
     """Synthesize natural spoken audio (MP3) for a question so Read Aloud works
     reliably on Linux/Chromium where browser speechSynthesis has no installed voices."""
@@ -246,7 +247,7 @@ async def synthesize_question_audio(req: TtsRequest):
 
 
 @router.post("/start", response_model=LiveStartResponse)
-async def start_session(req: LiveStartRequest, db: Session = Depends(get_db)):
+async def start_session(req: LiveStartRequest, user: CurrentUser, db: Session = Depends(get_db)):
     """Create a live session and return its dataset-selected questions."""
     categories = {category.casefold() for category in req.categories or []}
     pool = [
@@ -265,6 +266,7 @@ async def start_session(req: LiveStartRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=503, detail="Interview question dataset not available")
 
     session = LiveInterviewSession(
+        user_id=user.id,
         status="in_progress",
         total_questions=len(questions),
         categories=req.categories,
@@ -297,14 +299,14 @@ async def start_session(req: LiveStartRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/{session_id}/answer", response_model=AnswerResponse)
-async def submit_answer(session_id: int, req: AnswerRequest, db: Session = Depends(get_db)):
+async def submit_answer(session_id: int, req: AnswerRequest, user: CurrentUser, db: Session = Depends(get_db)):
     """Record one answer — NO evaluation happens here.
 
     All answers are stored raw (transcript + timing + pause meta) and evaluated
     together, once, when the session is finished. This keeps the interview
     flow: answer Q1..Q6 → one complete evaluation → final report.
     """
-    session = db.query(LiveInterviewSession).filter(LiveInterviewSession.id == session_id).first()
+    session = db.query(LiveInterviewSession).filter(LiveInterviewSession.id == session_id, LiveInterviewSession.user_id == user.id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     if session.status != "in_progress":
@@ -353,12 +355,13 @@ async def submit_answer(session_id: int, req: AnswerRequest, db: Session = Depen
     )
 
 
+_AUDIO_DIR = Path(DATABASE_DIR) / "live-audio"
 _MAX_AUDIO_BYTES = 16 * 1024 * 1024
 
 
-def _audio_path(session_id: int, question_id: str) -> Path:
+def _audio_path(session: LiveInterviewSession, question_id: str) -> Path:
     key = sha256(question_id.encode()).hexdigest()
-    return Path(DATABASE_DIR) / "live-audio" / str(session_id) / key
+    return _AUDIO_DIR / str(session.user_id) / str(session.id) / key
 
 
 def _audio_type(header: bytes):
@@ -374,9 +377,8 @@ def _audio_type(header: bytes):
 
 
 @router.put("/{session_id}/audio/{question_id}")
-def save_answer_audio(session_id: int, question_id: str, audio: UploadFile = File(...),
-                      db: Session = Depends(get_db)):
-    session = db.get(LiveInterviewSession, session_id)
+def save_answer_audio(session_id: int, question_id: str, user: CurrentUser, audio: UploadFile = File(...), db: Session = Depends(get_db)):
+    session = db.query(LiveInterviewSession).filter(LiveInterviewSession.id == session_id, LiveInterviewSession.user_id == user.id).first()
     if not session or not any(r.get("question_id") == question_id for r in (session.results or [])):
         raise HTTPException(status_code=404, detail="Recorded answer not found")
     if session.status != "in_progress":
@@ -386,7 +388,7 @@ def save_answer_audio(session_id: int, question_id: str, audio: UploadFile = Fil
         raise HTTPException(status_code=413, detail="Audio must be between 1 byte and 16 MB")
     if _audio_type(content[:12]) is None:
         raise HTTPException(status_code=415, detail="Unsupported audio format")
-    target = _audio_path(session_id, question_id)
+    target = _audio_path(session, question_id)
     target.parent.mkdir(parents=True, exist_ok=True)
     with NamedTemporaryFile(dir=target.parent, delete=False) as temp:
         temporary = Path(temp.name)
@@ -400,11 +402,11 @@ def save_answer_audio(session_id: int, question_id: str, audio: UploadFile = Fil
 
 
 @router.get("/{session_id}/audio/{question_id}")
-def get_answer_audio(session_id: int, question_id: str, db: Session = Depends(get_db)):
-    session = db.get(LiveInterviewSession, session_id)
+def get_answer_audio(session_id: int, question_id: str, user: CurrentUser, db: Session = Depends(get_db)):
+    session = db.query(LiveInterviewSession).filter(LiveInterviewSession.id == session_id, LiveInterviewSession.user_id == user.id).first()
     if not session or not any(r.get("question_id") == question_id for r in (session.results or [])):
         raise HTTPException(status_code=404, detail="Recorded answer not found")
-    path = _audio_path(session_id, question_id)
+    path = _audio_path(session, question_id)
     if not path.is_file():
         raise HTTPException(status_code=404, detail="Audio recording not found")
     with path.open("rb") as recording:
@@ -413,9 +415,9 @@ def get_answer_audio(session_id: int, question_id: str, db: Session = Depends(ge
 
 
 @router.post("/{session_id}/finish")
-async def finish_session(session_id: int, db: Session = Depends(get_db)):
+async def finish_session(session_id: int, user: CurrentUser, db: Session = Depends(get_db)):
     """Complete the session and compute the final aggregated report."""
-    session = db.query(LiveInterviewSession).filter(LiveInterviewSession.id == session_id).first()
+    session = db.query(LiveInterviewSession).filter(LiveInterviewSession.id == session_id, LiveInterviewSession.user_id == user.id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     if session.status == "completed":
@@ -481,9 +483,9 @@ async def finish_session(session_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{session_id}/report")
-async def get_report(session_id: int, db: Session = Depends(get_db)):
+async def get_report(session_id: int, user: CurrentUser, db: Session = Depends(get_db)):
     """Fetch the final live-interview report."""
-    session = db.query(LiveInterviewSession).filter(LiveInterviewSession.id == session_id).first()
+    session = db.query(LiveInterviewSession).filter(LiveInterviewSession.id == session_id, LiveInterviewSession.user_id == user.id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     if session.status != "completed":
@@ -492,9 +494,9 @@ async def get_report(session_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/{session_id}/abandon")
-async def abandon_session(session_id: int, db: Session = Depends(get_db)):
+async def abandon_session(session_id: int, user: CurrentUser, db: Session = Depends(get_db)):
     """Mark a session as abandoned (user ended early without finishing)."""
-    session = db.query(LiveInterviewSession).filter(LiveInterviewSession.id == session_id).first()
+    session = db.query(LiveInterviewSession).filter(LiveInterviewSession.id == session_id, LiveInterviewSession.user_id == user.id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     if session.status == "in_progress":
@@ -525,7 +527,7 @@ def _session_report(session: LiveInterviewSession) -> dict:
         "overall_feedback": session.overall_feedback,
         "results": [
             {**result, "audio_url": f"/api/live-interviews/{session.id}/audio/{result['question_id']}"}
-            if result.get("question_id") and _audio_path(session.id, result["question_id"]).is_file() else result
+            if result.get("question_id") and _audio_path(session, result["question_id"]).is_file() else result
             for result in (session.results or [])
         ],
     }
@@ -543,11 +545,11 @@ async def get_model_info():
 
 
 @router.get("")
-async def list_sessions(db: Session = Depends(get_db)):
+async def list_sessions(user: CurrentUser, db: Session = Depends(get_db)):
     """List recent completed live sessions for history views."""
     sessions = (
         db.query(LiveInterviewSession)
-        .filter(LiveInterviewSession.status == "completed")
+        .filter(LiveInterviewSession.status == "completed", LiveInterviewSession.user_id == user.id)
         .order_by(LiveInterviewSession.created_at.desc())
         .limit(50)
         .all()
@@ -573,13 +575,13 @@ async def list_sessions(db: Session = Depends(get_db)):
 
 
 @router.delete("/{session_id}")
-async def delete_live_session(session_id: int, db: Session = Depends(get_db)):
+async def delete_live_session(session_id: int, user: CurrentUser, db: Session = Depends(get_db)):
     """Delete a live interview session and any saved answer audio files."""
-    session = db.query(LiveInterviewSession).filter(LiveInterviewSession.id == session_id).first()
+    session = db.query(LiveInterviewSession).filter(LiveInterviewSession.id == session_id, LiveInterviewSession.user_id == user.id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Session not found")
     import shutil
-    audio_dir = _AUDIO_DIR / str(session_id)
+    audio_dir = _AUDIO_DIR / str(user.id) / str(session_id)
     if audio_dir.exists():
         shutil.rmtree(audio_dir, ignore_errors=True)
     db.delete(session)

@@ -6,6 +6,7 @@ import json
 import logging
 import shutil
 from datetime import datetime
+from uuid import uuid4
 from typing import Optional
 from fastapi import APIRouter, UploadFile, File, Depends, HTTPException, Form, Query
 from fastapi.responses import JSONResponse
@@ -13,6 +14,7 @@ from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
+from app.routes.auth import CurrentUser
 from app.services.scoring_service import first_practice_day, generate_overall_assessment
 from app.database.database import get_db
 from app.models.models import Interview, AnswerAnalysis, ProgressRecord
@@ -97,6 +99,7 @@ def interview_to_dict(interview: Interview) -> dict:
 
 @router.post("/upload")
 async def upload_interview(
+    user: CurrentUser,
     file: UploadFile = File(...),
     title: Optional[str] = Form(None),
     interview_type: Optional[str] = Form(None),
@@ -121,7 +124,7 @@ async def upload_interview(
     # Save file
     safe_name = secure_filename(file.filename)
     timestamp = datetime.utcnow().strftime("%Y%m%d_%H%M%S")
-    filename = f"{timestamp}_{safe_name}"
+    filename = f"{timestamp}_{uuid4().hex}_{safe_name}"
     filepath = os.path.join(UPLOAD_DIR, filename)
 
     with open(filepath, "wb") as f:
@@ -129,6 +132,7 @@ async def upload_interview(
 
     # Create database record
     interview = Interview(
+        user_id=user.id,
         title=title or os.path.splitext(file.filename)[0],
         filename=filename,
         original_filename=file.filename,
@@ -160,17 +164,17 @@ _analysis_stages: dict[int, int] = {}
 
 
 @router.get("/{interview_id}/analysis-progress")
-async def analysis_progress(interview_id: int, db: Session = Depends(get_db)):
-    interview = db.get(Interview, interview_id)
+async def analysis_progress(interview_id: int, user: CurrentUser, db: Session = Depends(get_db)):
+    interview = db.query(Interview).filter(Interview.id == interview_id, Interview.user_id == user.id).first()
     if interview is None:
         raise HTTPException(status_code=404, detail="Interview not found")
     return {"status": interview.status, "stage": _analysis_stages.get(interview_id)}
 
 
 @router.post("/{interview_id}/analyze")
-async def analyze(interview_id: int, db: Session = Depends(get_db)):
+async def analyze(interview_id: int, user: CurrentUser, db: Session = Depends(get_db)):
     """Run full analysis on an uploaded interview."""
-    interview = db.query(Interview).filter(Interview.id == interview_id).first()
+    interview = db.query(Interview).filter(Interview.id == interview_id, Interview.user_id == user.id).first()
     if not interview:
         raise HTTPException(status_code=404, detail="Interview not found")
 
@@ -345,6 +349,7 @@ async def _run_demo_analysis(interview: Interview, db: Session):
 
 @router.get("")
 async def list_interviews(
+    user: CurrentUser,
     db: Session = Depends(get_db),
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=100),
@@ -352,12 +357,13 @@ async def list_interviews(
     """List all interviews."""
     interviews = (
         db.query(Interview)
+        .filter(Interview.user_id == user.id)
         .order_by(Interview.created_at.desc(), Interview.id.desc())
         .offset(skip)
         .limit(limit)
         .all()
     )
-    total = db.query(Interview).count()
+    total = db.query(Interview).filter(Interview.user_id == user.id).count()
     return {
         "interviews": [interview_to_dict(i) for i in interviews],
         "total": total,
@@ -384,9 +390,9 @@ def report_practice_plan(interview: Interview):
 
 
 @router.get("/{interview_id}")
-async def get_interview(interview_id: int, db: Session = Depends(get_db)):
+async def get_interview(interview_id: int, user: CurrentUser, db: Session = Depends(get_db)):
     """Get full interview details."""
-    interview = db.query(Interview).filter(Interview.id == interview_id).first()
+    interview = db.query(Interview).filter(Interview.id == interview_id, Interview.user_id == user.id).first()
     if not interview:
         raise HTTPException(status_code=404, detail="Interview not found")
 
@@ -411,11 +417,11 @@ async def get_interview(interview_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{interview_id}/video")
-async def stream_video(interview_id: int, db: Session = Depends(get_db)):
+async def stream_video(interview_id: int, user: CurrentUser, db: Session = Depends(get_db)):
     """Stream the uploaded video back to the owner for playback."""
     from fastapi.responses import FileResponse
 
-    interview = db.query(Interview).filter(Interview.id == interview_id).first()
+    interview = db.query(Interview).filter(Interview.id == interview_id, Interview.user_id == user.id).first()
     if not interview:
         raise HTTPException(status_code=404, detail="Interview not found")
     filepath = os.path.join(UPLOAD_DIR, interview.filename)
@@ -428,9 +434,9 @@ async def stream_video(interview_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{interview_id}/report")
-async def get_report(interview_id: int, db: Session = Depends(get_db)):
+async def get_report(interview_id: int, user: CurrentUser, db: Session = Depends(get_db)):
     """Get formatted interview report."""
-    interview = db.query(Interview).filter(Interview.id == interview_id).first()
+    interview = db.query(Interview).filter(Interview.id == interview_id, Interview.user_id == user.id).first()
     if not interview:
         raise HTTPException(status_code=404, detail="Interview not found")
 
@@ -453,9 +459,9 @@ async def get_report(interview_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{interview_id}/transcript")
-async def get_transcript(interview_id: int, db: Session = Depends(get_db)):
+async def get_transcript(interview_id: int, user: CurrentUser, db: Session = Depends(get_db)):
     """Get transcript with annotations."""
-    interview = db.query(Interview).filter(Interview.id == interview_id).first()
+    interview = db.query(Interview).filter(Interview.id == interview_id, Interview.user_id == user.id).first()
     if not interview:
         raise HTTPException(status_code=404, detail="Interview not found")
 
@@ -468,9 +474,9 @@ async def get_transcript(interview_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{interview_id}/timeline")
-async def get_timeline(interview_id: int, db: Session = Depends(get_db)):
+async def get_timeline(interview_id: int, user: CurrentUser, db: Session = Depends(get_db)):
     """Get timeline events."""
-    interview = db.query(Interview).filter(Interview.id == interview_id).first()
+    interview = db.query(Interview).filter(Interview.id == interview_id, Interview.user_id == user.id).first()
     if not interview:
         raise HTTPException(status_code=404, detail="Interview not found")
 
@@ -478,11 +484,11 @@ async def get_timeline(interview_id: int, db: Session = Depends(get_db)):
 
 
 @router.get("/{interview_id}/pdf")
-async def download_pdf(interview_id: int, db: Session = Depends(get_db)):
+async def download_pdf(interview_id: int, user: CurrentUser, db: Session = Depends(get_db)):
     """Generate and download a PDF report."""
     from fastapi.responses import FileResponse
 
-    interview = db.query(Interview).filter(Interview.id == interview_id).first()
+    interview = db.query(Interview).filter(Interview.id == interview_id, Interview.user_id == user.id).first()
     if not interview:
         raise HTTPException(status_code=404, detail="Interview not found")
 
@@ -494,7 +500,7 @@ async def download_pdf(interview_id: int, db: Session = Depends(get_db)):
         "timeline_events": interview.timeline_events,
     }
 
-    pdf_dir = os.path.join(os.path.dirname(UPLOAD_DIR), "reports")
+    pdf_dir = os.path.join(os.path.dirname(UPLOAD_DIR), "reports", str(user.id))
     os.makedirs(pdf_dir, exist_ok=True)
     pdf_path = os.path.join(pdf_dir, f"report_{interview_id}.pdf")
 
@@ -513,9 +519,9 @@ class InterviewUpdateRequest(BaseModel):
 
 
 @router.patch("/{interview_id}")
-async def update_interview(interview_id: int, req: InterviewUpdateRequest, db: Session = Depends(get_db)):
+async def update_interview(interview_id: int, req: InterviewUpdateRequest, user: CurrentUser, db: Session = Depends(get_db)):
     """Rename an interview session."""
-    interview = db.query(Interview).filter(Interview.id == interview_id).first()
+    interview = db.query(Interview).filter(Interview.id == interview_id, Interview.user_id == user.id).first()
     if not interview:
         raise HTTPException(status_code=404, detail="Interview not found")
     clean_title = (req.title or "").strip()
@@ -528,9 +534,9 @@ async def update_interview(interview_id: int, req: InterviewUpdateRequest, db: S
 
 
 @router.delete("/{interview_id}")
-async def delete_interview(interview_id: int, db: Session = Depends(get_db)):
+async def delete_interview(interview_id: int, user: CurrentUser, db: Session = Depends(get_db)):
     """Delete an interview."""
-    interview = db.query(Interview).filter(Interview.id == interview_id).first()
+    interview = db.query(Interview).filter(Interview.id == interview_id, Interview.user_id == user.id).first()
     if not interview:
         raise HTTPException(status_code=404, detail="Interview not found")
 

@@ -23,7 +23,7 @@ def init_db():
     from app.models.models import Base as ModelBase
     ModelBase.metadata.create_all(bind=engine)
     _migrate()
-    _migrate_coach_sessions()
+    _migrate_ownership()
 
 
 def _migrate():
@@ -49,31 +49,11 @@ def _migrate():
         conn.close()
 
 
-def _migrate_coach_sessions():
-    """Ensure the AI Coach table exists on databases created before the
-    feature shipped (create_all already handles brand-new databases)."""
-    import sqlite3
-    db_path = os.path.join(DATABASE_DIR, 'interviewiq.db')
-    if not os.path.exists(db_path):
-        return
-    conn = sqlite3.connect(db_path)
-    try:
-        conn.execute(
-            "CREATE TABLE IF NOT EXISTS coach_sessions ("
-            "id INTEGER PRIMARY KEY,"
-            "created_at DATETIME,"
-            "updated_at DATETIME,"
-            "title VARCHAR(120) DEFAULT 'New chat',"
-            "messages JSON,"
-            "active_practice JSON,"
-            "target_role VARCHAR(255),"
-            "mode VARCHAR(40) DEFAULT 'coaching',"
-            "tone VARCHAR(40) DEFAULT 'friendly',"
-            "snapshot JSON,"
-            "snapshot_source_kind VARCHAR(30),"
-            "snapshot_source_id INTEGER"
-            ")"
-        )
-        conn.commit()
-    finally:
-        conn.close()
+def _migrate_ownership():
+    """Keep legacy records unassigned until an owner can be verified."""
+    with engine.begin() as conn:
+        for table in ("interviews", "live_interview_sessions", "coach_sessions"):
+            columns = {row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table})")}
+            if "user_id" not in columns:
+                conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN user_id INTEGER REFERENCES users(id)")
+            conn.exec_driver_sql(f"CREATE INDEX IF NOT EXISTS ix_{table}_user_id ON {table}(user_id)")

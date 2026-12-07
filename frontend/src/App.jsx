@@ -1,5 +1,7 @@
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom'
 import { createContext, useContext, useEffect, useState } from 'react'
+import { AuthProvider, RequireAccount } from './auth'
+import LoginPage from './pages/LoginPage'
 import Layout from './components/Layout'
 import HomePage from './pages/HomePage'
 import AnalyzeInterview from './pages/AnalyzeInterview'
@@ -45,19 +47,25 @@ function App() {
     <ThemeContext.Provider value={{ dark, preference, setPreference }}>
       <ToastProvider>
         <Router>
-          <Routes>
-            <Route element={<Layout />}>
-              <Route path="/" element={<HomePage />} />
-              <Route path="/analyze" element={<AnalyzeInterview />} />
-              <Route path="/live-interview" element={<LiveInterviewPage />} />
-              <Route path="/coach" element={<CoachPage />} />
-              <Route path="/history" element={<InterviewHistory />} />
-              <Route path="/progress" element={<ProgressPage />} />
-              <Route path="/interview/:id" element={<InterviewReport />} />
-              <Route path="/settings" element={<SettingsPage />} />
-            </Route>
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          <AuthProvider>
+            <Routes>
+              <Route path="/login" element={<LoginPage key="login" />} />
+              <Route path="/register" element={<LoginPage key="register" register />} />
+              <Route element={<RequireAccount />}>
+                <Route element={<Layout />}>
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/analyze" element={<AnalyzeInterview />} />
+                  <Route path="/live-interview" element={<LiveInterviewPage />} />
+                  <Route path="/coach" element={<CoachPage />} />
+                  <Route path="/history" element={<InterviewHistory />} />
+                  <Route path="/progress" element={<ProgressPage />} />
+                  <Route path="/interview/:id" element={<InterviewReport />} />
+                  <Route path="/settings" element={<SettingsPage />} />
+                </Route>
+              </Route>
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Routes>
+          </AuthProvider>
         </Router>
       </ToastProvider>
     </ThemeContext.Provider>

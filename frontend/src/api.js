@@ -12,7 +12,22 @@ export const apiUrl = (path) => {
 
 const api = axios.create({
   baseURL: `${API_ORIGIN}/api`,
+  withCredentials: true,
   timeout: 300000, // 5 min for large uploads
+})
+
+api.interceptors.request.use((config) => {
+  if (['post', 'put', 'patch', 'delete'].includes(config.method)) {
+    config.headers.set('X-InterviewIQ', '1')
+  }
+  return config
+})
+
+api.interceptors.response.use(undefined, (error) => {
+  if (error.response?.status === 401 && !error.config?.url?.startsWith('/auth/')) {
+    window.dispatchEvent(new Event('iq-session-expired'))
+  }
+  return Promise.reject(error)
 })
 
 export const uploadInterview = async (file, meta = {}) => {
