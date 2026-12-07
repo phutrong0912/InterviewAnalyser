@@ -1,7 +1,9 @@
 import { useState } from 'react'
-import { Sun, Moon, Monitor, Trash2, Check, Palette, SlidersHorizontal, Database, Shield } from 'lucide-react'
+import { Sun, Moon, Monitor, Trash2, Check, Palette, SlidersHorizontal, Database, UserRound } from 'lucide-react'
 import { useTheme } from '../App'
-import { getInterviews, deleteInterview } from '../api'
+import api, { getInterviews, deleteInterview } from '../api'
+import { accountError, useAuth } from '../account'
+import { setPendingFile } from '../uploadStore'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { useToast } from '../components/Toast'
 
@@ -70,6 +72,81 @@ function Segmented({ value, onChange, options }) {
 
 /* ---------- Page ---------- */
 
+function AccountPanel() {
+  const { user, setUser } = useAuth()
+  const toast = useToast()
+  const [pending, setPending] = useState(null)
+  const [error, setError] = useState('')
+
+  const save = async (action, perform) => {
+    setPending(action)
+    setError('')
+    try {
+      await perform()
+    } catch (err) {
+      setError(accountError(err, 'Could not complete the request. Please try again.'))
+    } finally {
+      setPending(null)
+    }
+  }
+
+  const saveProfile = (event) => {
+    event.preventDefault()
+    const values = Object.fromEntries(new FormData(event.currentTarget))
+    void save('profile', async () => {
+      const { data } = await api.patch('/auth/me', values)
+      setUser(data)
+      toast.success('Profile updated')
+    })
+  }
+
+  const changePassword = (event) => {
+    event.preventDefault()
+    const form = event.currentTarget
+    const values = Object.fromEntries(new FormData(form))
+    void save('password', async () => {
+      await api.post('/auth/password', values)
+      form.reset()
+      toast.success('Password changed')
+    })
+  }
+
+  const signOut = () => save('logout', async () => {
+    await api.post('/auth/logout')
+    setPendingFile(null)
+    setUser(null)
+  })
+
+  return (
+    <Panel icon={UserRound} title="Account" desc={user.email}>
+      <div className="grid gap-6 px-5 py-4 md:grid-cols-2">
+        <form className="grid content-start gap-3" onSubmit={saveProfile}>
+          <label className="grid gap-1.5">
+            Display name
+            <input name="name" autoComplete="name" defaultValue={user.name} required maxLength={80} />
+          </label>
+          <button className="btn btn-secondary justify-self-start" disabled={Boolean(pending)}>Save profile</button>
+        </form>
+        <form className="grid gap-3" onSubmit={changePassword}>
+          <label className="grid gap-1.5">
+            Current password
+            <input name="current_password" type="password" autoComplete="current-password" required maxLength={128} />
+          </label>
+          <label className="grid gap-1.5">
+            New password
+            <input name="new_password" type="password" autoComplete="new-password" required minLength={8} maxLength={128} />
+          </label>
+          <button className="btn btn-secondary justify-self-start" disabled={Boolean(pending)}>Change password</button>
+        </form>
+        {error && <p className="text-sm text-[var(--error)] md:col-span-2" role="alert">{error}</p>}
+        <button type="button" className="btn btn-secondary justify-self-start" onClick={signOut} disabled={Boolean(pending)}>
+          {pending === 'logout' ? 'Signing out…' : 'Sign out'}
+        </button>
+      </div>
+    </Panel>
+  )
+}
+
 const DEFAULTS_KEY = 'iq-defaults'
 
 export default function SettingsPage() {
@@ -131,6 +208,8 @@ export default function SettingsPage() {
         </h1>
         <p className="text-[13.5px] text-[var(--text-2)] mt-2">Appearance, analysis defaults and your data.</p>
       </header>
+
+      <AccountPanel />
 
       <div className="grid gap-5 items-start lg:grid-cols-2">
         <Panel icon={Palette} title="Appearance" desc="Choose how InterviewIQ looks on this device.">
@@ -208,7 +287,6 @@ export default function SettingsPage() {
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[12px] text-[var(--text-3)] px-1">
         <span className="inline-flex items-center gap-2"><Database size={13} /> Settings are stored locally on this device.</span>
-        <span className="inline-flex items-center gap-2"><Shield size={13} /> Recordings never leave your machine.</span>
       </div>
     </div>
   )
