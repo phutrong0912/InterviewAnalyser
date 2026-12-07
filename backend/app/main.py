@@ -6,11 +6,14 @@ import os
 import logging
 import sys
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.staticfiles import StaticFiles
 
 from app.database.database import init_db
+from app.routes.auth import router as auth_router
 from app.routes.interviews import router as interviews_router
 from app.routes.dashboard import router as dashboard_router
 from app.routes.live_interviews import router as live_interviews_router
@@ -65,9 +68,25 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exc: RequestValidationError):
+    if request.url.path.startswith("/api/auth/"):
+        return JSONResponse(status_code=422, content={"detail": "Check the account fields and try again"})
+    return await request_validation_exception_handler(request, exc)
+
+
+@app.middleware("http")
+async def prevent_private_api_caching(request, call_next):
+    response = await call_next(request)
+    if request.url.path.startswith("/api/"):
+        response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 # Routes
-app.include_router(interviews_router)
+app.include_router(auth_router)
 app.include_router(dashboard_router)
+app.include_router(interviews_router)
 app.include_router(live_interviews_router)
 app.include_router(coach_router)
 
