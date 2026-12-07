@@ -211,24 +211,23 @@ async def synthesize_question_audio(req: TtsRequest):
         return Response(content=cached, media_type="audio/mpeg", headers={"Cache-Control": "private, max-age=3600"})
 
     audio_bytes = b""
-    # 1. Primary: edge-tts Neural voice (with 1 quick retry on transient WS close)
+    # 1. Primary: edge-tts Neural voice (bounded timeout so cloud IPs fall back swiftly to gTTS)
     try:
+        import asyncio
         import edge_tts
         voice = _TTS_VOICES.get(req.language, "en-US-AriaNeural")
-        for attempt in range(2):
-            try:
-                comm = edge_tts.Communicate(clean_text, voice)
-                buf = bytearray()
-                async for chunk in comm.stream():
-                    if chunk["type"] == "audio":
-                        buf.extend(chunk["data"])
-                if buf:
-                    audio_bytes = bytes(buf)
-                    break
-            except Exception as exc:
-                logger.warning("edge-tts attempt %d failed: %s", attempt + 1, exc)
-    except ImportError:
-        pass
+
+        async def _fetch_edge() -> bytes:
+            comm = edge_tts.Communicate(clean_text, voice)
+            buf = bytearray()
+            async for chunk in comm.stream():
+                if chunk["type"] == "audio":
+                    buf.extend(chunk["data"])
+            return bytes(buf)
+
+        audio_bytes = await asyncio.wait_for(_fetch_edge(), timeout=4.5)
+    except Exception as exc:
+        logger.warning("edge-tts failed or timed out, falling back to gTTS: %s", exc)
 
     # 2. Fallback: gTTS (reliable HTTPS MP3 for both English and Vietnamese)
     if not audio_bytes:

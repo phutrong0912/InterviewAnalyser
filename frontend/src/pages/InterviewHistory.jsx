@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
 import {
   Search, Trash2, ArrowUpDown, Clapperboard, ArrowRight, Filter, RotateCcw,
@@ -47,7 +48,7 @@ function CompareModal({ a, b, onClose }) {
     { label: 'Filler Rate (/min)', key: 'filler_rate', lowerIsBetter: true, decimals: 1 },
   ]
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 anim-fade-in" role="dialog" aria-modal="true" aria-label="Compare interviews">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-[4px]" onClick={onClose} aria-hidden />
       <div className="modal-card relative z-10 w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden anim-fade-up">
@@ -121,7 +122,8 @@ function CompareModal({ a, b, onClose }) {
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
@@ -137,7 +139,7 @@ function LiveReportModal({ report, loading, onClose }) {
 
   if (!report && !loading) return null
 
-  return (
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 anim-fade-in" role="dialog" aria-modal="true" aria-label="Live interview report">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-[4px]" onClick={onClose} aria-hidden />
       <div className="modal-card relative z-10 w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden anim-fade-up">
@@ -228,7 +230,8 @@ function LiveReportModal({ report, loading, onClose }) {
           )}
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   )
 }
 
