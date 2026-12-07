@@ -57,6 +57,22 @@ On Windows you can also double-click `START_APP.bat` (and `STOP_APP.bat` to stop
 > legacy model self-trains from synthetic data; for the real model run
 > `python -m training.train` (needs `data/mock_interview_dataset_test.csv`).
 
+## Accounts
+
+Open InterviewIQ and choose **Create an account**. In **Settings → Account**
+you can update your display name, change your password, or sign out.
+Uploaded interviews, live sessions, progress and Coach conversations belong
+to the signed-in account. Existing SQLite entries without an owner are
+preserved on disk and hidden from account views.
+
+The development proxy and `scripts/serve_frontend.py` forward same-origin
+`/api` requests, including video and audio playback. For HTTPS deployments,
+prefer a same-origin `/api` reverse proxy with `VITE_API_URL` unset and set
+`AUTH_SECURE_COOKIE=1` on the backend. If the frontend and API use different
+sites, set `VITE_API_URL` to the HTTPS API origin, `ALLOWED_ORIGINS` to the
+exact HTTPS frontend origin, and `AUTH_CROSS_SITE=1` on the backend.
+Cross-site sessions depend on the browser allowing third-party cookies.
+
 ## ML pipeline
 
 **Honesty note:** the 1,514 interview videos in the original dataset ship
