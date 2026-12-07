@@ -527,7 +527,7 @@
   .light .cta-shine::after { display: none; }
 
   /* Forms */
-  input[type="text"], input[type="search"], input[type="number"], input[type="email"], textarea, select {
+  input[type="text"], input[type="search"], input[type="number"], input[type="email"], input[type="password"], textarea, select {
     background-color: var(--surface-2);
     border: 1px solid var(--border);
     border-radius: var(--radius-sm);
