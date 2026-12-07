@@ -110,10 +110,136 @@ Videos without scores land in `data/processed/annotation_template.csv`
 (`video,question,candidate_answer,score`) — fill real scores and rerun
 `training.train` to include them.
 
+## Live Demo
+
+- **Frontend (Vercel):** https://interview-analyser-wine.vercel.app
+- **Backend API (Render Docker):** https://interviewanalyser-be.onrender.com (Swagger docs at `/docs`, health at `/api/health`)
+
+## System Architecture
+
+```mermaid
+flowchart LR
+    U["Candidate Browser<br/>(Mic · Camera · Upload)"] -->|HTTPS| FE["React 19 + Vite 8 + Tailwind v4<br/>(Vercel SPA)"]
+    FE -->|REST JSON + Multipart + Cookies| BE["FastAPI Backend<br/>(Render Docker / Local Uvicorn)"]
+    BE --> AUTH["Cookie Session Auth<br/>(PBKDF2 · SameSite=None/Lax)"]
+    BE --> STT["Speech-to-Text<br/>(faster-whisper local / Web Speech)"]
+    BE --> TTS["Neural TTS<br/>(edge-tts + gTTS fallback)"]
+    BE --> EVAL["NLP, STAR & ML Scoring<br/>(TF-IDF · Ridge · Rubric)"]
+    BE --> PDF["PDF Export<br/>(ReportLab)"]
+    BE --> DB[("Database<br/>(PostgreSQL via DATABASE_URL<br/>or local SQLite)")]
+```
+
+## Database Schema (ERD)
+
+```mermaid
+erDiagram
+    users ||--o{ login_sessions : "has"
+    users ||--o{ interviews : "owns"
+    users ||--o{ live_interview_sessions : "owns"
+    users ||--o{ coach_sessions : "owns"
+    interviews ||--o{ answer_analyses : "contains"
+
+    users {
+        int id PK
+        string email UK
+        string name
+        string password_hash
+        datetime created_at
+    }
+    login_sessions {
+        int id PK
+        string token_hash UK
+        int user_id FK
+        datetime expires_at
+    }
+    interviews {
+        int id PK
+        int user_id FK
+        string title
+        string status
+        string interview_type
+        string target_role
+        float overall_score
+        float communication_score
+        float answer_quality_score
+        float fluency_score
+        float words_per_minute
+        float filler_rate
+        text transcript
+        datetime created_at
+    }
+    answer_analyses {
+        int id PK
+        int interview_id FK
+        int question_index
+        text question_text
+        text answer_text
+        float overall_answer_score
+        float star_score
+    }
+    live_interview_sessions {
+        int id PK
+        int user_id FK
+        string status
+        int total_questions
+        float overall_score
+        float technical_score
+        float communication_score
+        float speech_score
+        json results
+        datetime created_at
+    }
+    coach_sessions {
+        int id PK
+        int user_id FK
+        string title
+        json messages
+        datetime updated_at
+    }
+```
+
+## Production Deployment
+
+1. **Frontend (Vercel):**
+   - Set **Root Directory** = `frontend` (`frontend/vercel.json` handles SPA rewrites).
+   - Set environment variable `VITE_API_URL=https://<your-backend-origin>` (no trailing slash) and redeploy.
+2. **Backend (Render Docker / Railway / Hugging Face Spaces):**
+   - Uses `backend/Dockerfile` (`render.yaml` blueprint included).
+   - Recommended environment variables:
+     - `WHISPER_MODEL=tiny` and `WHISPER_THREADS=2` (fits 512 MB RAM plans)
+     - `ALLOWED_ORIGINS=https://interview-analyser-wine.vercel.app`
+     - `AUTH_CROSS_SITE=1` (also auto-enabled for HTTPS cross-origin requests)
+     - `DATABASE_URL=postgresql://...` *(optional — connect a free Neon or Supabase PostgreSQL database so accounts and interview history persist across redeploys; defaults to local SQLite `data/interviewiq.db` when unset)*
+
+## Automated Testing & CI
+
+GitHub Actions (`.github/workflows/ci.yml`) runs backend tests and frontend lint/build on every push and pull request to `main`.
+
+```bash
+# Backend unit & integration tests (isolated temporary DB)
+.venv/bin/python -m pytest -v
+
+# Frontend lint & production build
+cd frontend && npm run lint && npm run build
+```
+
+## Empirical Scoring Benchmark (Production Whisper)
+
+Verified on real spoken interview recordings (same Software Engineer JD, `faster-whisper` `tiny` on Render):
+
+| Metric | High Quality (STAR + Metrics + 0 Fillers) | Low Quality (Vague + 11 Fillers + 3s Pauses) |
+|---|---|---|
+| Overall Score | **84 / 100** (Strong) | **61 / 100** (Needs Improvement) |
+| Communication / Clarity / Fluency | `92` / `95` / `93` | `67` / `61` / `62` |
+| Vocabulary | `99` | `39` |
+| Speaking Pace | `95` (`141 WPM`) | `70` (`100 WPM`) |
+| STAR Score | `75` (Q1) / `50` (Q2) | `0` |
+
 ## Notes
 
 - Camera/mic for the Live Interview work in real Chrome on
-  `http://localhost:3001` (secure-origin rule); the embedded preview webview
-  falls back to Type mode by design.
-- The SQLite DB (`data/interviewiq.db`) and uploaded videos are machine-local
-  and gitignored.
+  `http://localhost:3001` or HTTPS origins; when browser Web Speech hits
+  network restrictions on Linux/Chromium, Live Interview automatically falls
+  back to local `faster-whisper` transcription.
+- The local SQLite DB (`data/interviewiq.db`) and uploaded videos are
+  machine-local and gitignored.

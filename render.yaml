@@ -16,3 +16,6 @@ services:
         value: https://interview-analyser-wine.vercel.app
       - key: AUTH_CROSS_SITE
         value: "1"
+      # Optional: set DATABASE_URL to a free Neon/Supabase PostgreSQL URI for persistent cloud storage
+      - key: DATABASE_URL
+        sync: false

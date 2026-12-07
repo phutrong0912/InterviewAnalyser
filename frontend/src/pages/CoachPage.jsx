@@ -38,14 +38,14 @@ function RichText({ text }) {
 
 function inline(s) {
   const parts = []
-  const re = /(\*\*[^*]+\*\*|\*[^*]+\*|`[^`]+`)/g
+  const re = /(\*\*[^*]+\*\*|\*[^*]+\*|_[^_]+_|`[^`]+`)/g
   let last = 0, m, k = 0
   while ((m = re.exec(s)) !== null) {
     if (m.index > last) parts.push(<span key={k++}>{s.slice(last, m.index)}</span>)
     const tok = m[0]
     if (tok.startsWith('**')) parts.push(<strong key={k++} className="font-bold">{tok.slice(2, -2)}</strong>)
     else if (tok.startsWith('`')) parts.push(<code key={k++} className="px-1 py-0.5 rounded text-[12px]" style={{ background: 'var(--surface-3)' }}>{tok.slice(1, -1)}</code>)
-    else parts.push(<em key={k++}>{tok.slice(1, -1)}</em>)
+    else parts.push(<em key={k++} className="italic text-[var(--text-2)]">{tok.slice(1, -1)}</em>)
     last = m.index + tok.length
   }
   if (last < s.length) parts.push(<span key={k++}>{s.slice(last)}</span>)
@@ -276,6 +276,7 @@ export default function CoachPage() {
         const res = await coachTalk(activeId, text, language)
         setMessages((m) => [...m, { role: 'coach', content: res.reply }])
         setPracticeActive(res.practice_active)
+        listCoachSessions().then((d2) => setSessions(d2.sessions || [])).catch(() => {})
       }
     } catch (e) {
       setError(e?.response?.data?.detail || 'The coach could not reply. Please try again.')

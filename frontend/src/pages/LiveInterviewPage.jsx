@@ -639,7 +639,9 @@ function AnswerRecorded({ index, total, category, answeredCount, onNext, onEnd }
             </h2>
             <p className="text-[13px] text-[var(--text-2)] mt-2 leading-relaxed">
               {isLast
-                ? `That was the final question. All ${total} ${total === 1 ? 'answer' : 'answers'} will now be evaluated together into your complete interview report.`
+                ? (total === 1
+                  ? 'That was the final question. Your answer will now be evaluated into your complete interview report.'
+                  : `That was the final question. All ${total} answers will now be evaluated together into your complete interview report.`)
                 : 'Scores are withheld until the end — after the last question, all your answers are evaluated together into one complete report.'}
             </p>
             <div className="flex flex-wrap gap-2 mt-3 justify-center sm:justify-start">

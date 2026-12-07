@@ -1,16 +1,35 @@
-from sqlalchemy import create_engine
-from sqlalchemy.ext.declarative import declarative_base
-from sqlalchemy.orm import sessionmaker
 import os
+from sqlalchemy import create_engine, inspect
+from sqlalchemy.orm import declarative_base, sessionmaker
 
 DATABASE_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.dirname(__file__)))), "data")
 os.makedirs(DATABASE_DIR, exist_ok=True)
 
-DATABASE_URL = f"sqlite:///{os.path.join(DATABASE_DIR, 'interviewiq.db')}"
 
-engine = create_engine(DATABASE_URL, connect_args={"check_same_thread": False})
+def _resolve_database_url() -> str:
+    """Use DATABASE_URL (PostgreSQL on Neon/Supabase/Render) when configured, else local SQLite."""
+    raw = (os.getenv("DATABASE_URL") or "").strip()
+    if raw:
+        # Render / Heroku / Neon legacy URLs sometimes start with postgres://
+        if raw.startswith("postgres://"):
+            return "postgresql://" + raw[len("postgres://"):]
+        return raw
+    return f"sqlite:///{os.path.join(DATABASE_DIR, 'interviewiq.db')}"
+
+
+DATABASE_URL = _resolve_database_url()
+IS_SQLITE = DATABASE_URL.startswith("sqlite")
+
+engine_kwargs = (
+    {"connect_args": {"check_same_thread": False}}
+    if IS_SQLITE
+    else {"pool_pre_ping": True, "pool_recycle": 300}
+)
+
+engine = create_engine(DATABASE_URL, **engine_kwargs)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 Base = declarative_base()
+
 
 def get_db():
     db = SessionLocal()
@@ -19,6 +38,7 @@ def get_db():
     finally:
         db.close()
 
+
 def init_db():
     from app.models.models import Base as ModelBase
     ModelBase.metadata.create_all(bind=engine)
@@ -26,34 +46,37 @@ def init_db():
     _migrate_ownership()
 
 
+def _table_columns(table_name: str) -> set[str]:
+    inspector = inspect(engine)
+    if not inspector.has_table(table_name):
+        return set()
+    return {col["name"] for col in inspector.get_columns(table_name)}
+
+
 def _migrate():
-    """Add columns introduced after the initial schema was created."""
-    import sqlite3
-    db_path = os.path.join(DATABASE_DIR, 'interviewiq.db')
-    if not os.path.exists(db_path):
+    """Add columns introduced after the initial schema was created (SQLite & PostgreSQL safe)."""
+    cols = _table_columns("interviews")
+    if not cols:
         return
-    conn = sqlite3.connect(db_path)
-    try:
-        cols = {row[1] for row in conn.execute("PRAGMA table_info(interviews)")}
-        additions = {
-            "interview_type": "VARCHAR(50) DEFAULT 'General'",
-            "target_role": "VARCHAR(255)",
-            "experience_level": "VARCHAR(50)",
-            "job_description": "TEXT",
-        }
+    additions = {
+        "interview_type": "VARCHAR(50) DEFAULT 'General'",
+        "target_role": "VARCHAR(255)",
+        "experience_level": "VARCHAR(50)",
+        "job_description": "TEXT",
+    }
+    with engine.begin() as conn:
         for name, ddl in additions.items():
             if name not in cols:
-                conn.execute(f"ALTER TABLE interviews ADD COLUMN {name} {ddl}")
-        conn.commit()
-    finally:
-        conn.close()
+                conn.exec_driver_sql(f"ALTER TABLE interviews ADD COLUMN {name} {ddl}")
 
 
 def _migrate_ownership():
-    """Keep legacy records unassigned until an owner can be verified."""
+    """Ensure user_id ownership columns and indexes exist across SQLite and PostgreSQL."""
     with engine.begin() as conn:
         for table in ("interviews", "live_interview_sessions", "coach_sessions"):
-            columns = {row[1] for row in conn.exec_driver_sql(f"PRAGMA table_info({table})")}
-            if "user_id" not in columns:
+            cols = _table_columns(table)
+            if not cols:
+                continue
+            if "user_id" not in cols:
                 conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN user_id INTEGER REFERENCES users(id)")
             conn.exec_driver_sql(f"CREATE INDEX IF NOT EXISTS ix_{table}_user_id ON {table}(user_id)")
