@@ -13,6 +13,7 @@ from starlette.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
+from app.services.scoring_service import first_practice_day, generate_overall_assessment
 from app.database.database import get_db
 from app.models.models import Interview, AnswerAnalysis, ProgressRecord
 from app.utils.helpers import validate_video_file, secure_filename, format_duration
@@ -359,6 +360,23 @@ async def list_interviews(
     }
 
 
+def report_coaching(interview: Interview):
+    feedback = interview.coaching_feedback
+    if not feedback or interview.overall_score is None:
+        return feedback
+    return {
+        **feedback,
+        "overall_assessment": generate_overall_assessment({"overall_score": interview.overall_score}),
+    }
+
+
+def report_practice_plan(interview: Interview):
+    plan = interview.improvement_plan
+    if not plan or plan[0].get("title") != "Reduce Filler Words":
+        return plan
+    return [first_practice_day(interview.filler_rate), *plan[1:]]
+
+
 @router.get("/{interview_id}")
 async def get_interview(interview_id: int, db: Session = Depends(get_db)):
     """Get full interview details."""
@@ -372,9 +390,9 @@ async def get_interview(interview_id: int, db: Session = Depends(get_db)):
         "detailed_scores": interview.detailed_scores,
         "timeline_events": interview.timeline_events,
         "qa_analysis": interview.qa_analysis,
-        "coaching_feedback": interview.coaching_feedback,
+        "coaching_feedback": report_coaching(interview),
         "filler_words_detail": interview.filler_words_detail,
-        "improvement_plan": interview.improvement_plan,
+        "improvement_plan": report_practice_plan(interview),
         "ml_feature_importance": interview.ml_feature_importance,
         "question_categories": interview.question_categories,
         "nonverbal_detail": interview.nonverbal_detail,
@@ -415,8 +433,8 @@ async def get_report(interview_id: int, db: Session = Depends(get_db)):
         "transcript": interview.transcript,
         "detailed_scores": interview.detailed_scores,
         "qa_analysis": interview.qa_analysis,
-        "coaching": interview.coaching_feedback,
-        "improvement_plan": interview.improvement_plan,
+        "coaching": report_coaching(interview),
+        "improvement_plan": report_practice_plan(interview),
         "timeline_events": interview.timeline_events,
         "keywords": interview.nlp_features.get("keywords", []) if interview.nlp_features else [],
         "question_categories": interview.question_categories,
@@ -464,8 +482,8 @@ async def download_pdf(interview_id: int, db: Session = Depends(get_db)):
 
     report_data = {
         "interview": interview_to_dict(interview),
-        "coaching": interview.coaching_feedback,
-        "improvement_plan": interview.improvement_plan,
+        "coaching": report_coaching(interview),
+        "improvement_plan": report_practice_plan(interview),
         "qa_analysis": interview.qa_analysis,
         "timeline_events": interview.timeline_events,
     }

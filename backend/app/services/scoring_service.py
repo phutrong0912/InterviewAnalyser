@@ -327,41 +327,47 @@ def generate_coaching_feedback(
 
 def generate_overall_assessment(scores: Dict[str, float]) -> str:
     """Generate overall assessment text."""
-    overall = scores.get("overall_score", scores.get("communication_score", 70))
+    overall = scores.get("overall_score")
+    if overall is None:
+        overall = compute_overall_score(scores)
     if overall >= 90:
-        return ("Excellent interview performance! Your communication is clear and confident, "
-                "answers are well-structured, and you demonstrate strong professional presence.")
-    elif overall >= 80:
-        return ("Strong interview performance. You communicate well with good structure. "
-                "Focus on reducing filler words and adding more specific examples to reach the next level.")
-    elif overall >= 70:
-        return ("Good interview foundation. You show solid communication skills. "
-                "Work on answer structure, pace consistency, and incorporating STAR responses for behavioral questions.")
-    elif overall >= 60:
-        return ("Fair interview performance with room for improvement. "
-                "Focus on reducing fillers, maintaining steady pace, and structuring answers with clear examples.")
-    else:
-        return ("Your interview skills need practice. Focus on basic communication fundamentals: "
-                "speaking pace, reducing fillers, and structuring answers clearly.")
+        return "Excellent interview performance overall. Use the feedback below to fine-tune individual skills."
+    if overall >= 80:
+        return "Strong interview performance overall. Focus your next practice on the areas highlighted below."
+    if overall >= 70:
+        return "Good interview foundation. Use the suggested improvements to build consistency."
+    if overall >= 60:
+        return "Fair interview performance with room for improvement. Start with the priorities highlighted below."
+    return "This interview would benefit from more practice. Pick one suggested improvement to work on first."
+
+
+def first_practice_day(filler_rate: Optional[float]) -> Dict[str, Any]:
+    if filler_rate is not None and filler_rate >= 3:
+        return {
+            "day": 1,
+            "title": "Reduce Filler Words",
+            "focus": f"Current rate: {filler_rate}/min",
+            "exercise": "Record answers to three interview questions. Replace fillers with a brief pause.",
+            "target": "Reduce filler rate by 50%",
+            "duration": "30 minutes",
+        }
+    return {
+        "day": 1,
+        "title": "Answer the Question Directly",
+        "focus": "Relevance and specific evidence",
+        "exercise": "Record three answers. Open with a direct response and give one concrete example.",
+        "target": "Include one relevant example in each answer",
+        "duration": "30 minutes",
+    }
 
 
 def generate_improvement_plan(scores: Dict[str, float], speech: Dict, content: Dict) -> List[Dict[str, Any]]:
     """Generate a 7-day improvement plan."""
-    filler_rate = speech.get("filler_words", {}).get("rate_per_minute", 5)
+    filler_rate = speech.get("filler_words", {}).get("rate_per_minute")
     wpm = speech.get("words_per_minute", 140)
-    star_scores = content.get("avg_star_score", 50)
 
     plan = [
-        {
-            "day": 1,
-            "title": "Reduce Filler Words",
-            "focus": f"Current rate: {filler_rate}/min",
-            "exercise": "Practice answering 10 common interview questions. "
-                       "When you feel 'um' or 'uh' coming, take a 1-second pause instead. "
-                       "Record yourself and count fillers.",
-            "target": "Reduce filler rate by 50%",
-            "duration": "30 minutes",
-        },
+        first_practice_day(filler_rate),
         {
             "day": 2,
             "title": "Practice Concise Answers",
