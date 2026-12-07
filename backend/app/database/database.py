@@ -10,9 +10,14 @@ def _resolve_database_url() -> str:
     """Use DATABASE_URL (PostgreSQL on Neon/Supabase/Render) when configured, else local SQLite."""
     raw = (os.getenv("DATABASE_URL") or "").strip()
     if raw:
-        # Render / Heroku / Neon legacy URLs sometimes start with postgres://
+        # Normalize legacy postgres:// and Supabase SQLAlchemy postgresql+psycopg:// URLs
+        # to use the installed psycopg2 driver.
         if raw.startswith("postgres://"):
-            return "postgresql://" + raw[len("postgres://"):]
+            return "postgresql+psycopg2://" + raw[len("postgres://"):]
+        if raw.startswith("postgresql+psycopg://"):
+            return "postgresql+psycopg2://" + raw[len("postgresql+psycopg://"):]
+        if raw.startswith("postgresql://"):
+            return "postgresql+psycopg2://" + raw[len("postgresql://"):]
         return raw
     return f"sqlite:///{os.path.join(DATABASE_DIR, 'interviewiq.db')}"
 
