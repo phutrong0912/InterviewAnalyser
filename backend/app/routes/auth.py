@@ -80,6 +80,19 @@ def profile(user: User):
     return {"id": user.id, "name": user.name, "email": user.email}
 
 
+def _cookie_options(request: Request) -> dict:
+    """Use SameSite=None; Secure automatically for cross-site HTTPS origins (e.g. Vercel -> Render)."""
+    origin = (request.headers.get("origin") or "").strip().lower()
+    host = (request.headers.get("host") or "").strip().lower()
+    is_https_cross_origin = origin.startswith("https://") and host and not origin.endswith(f"://{host}")
+    cross_site = os.getenv("AUTH_CROSS_SITE") == "1" or is_https_cross_origin
+    return {
+        "secure": cross_site or os.getenv("AUTH_SECURE_COOKIE") == "1",
+        "samesite": "none" if cross_site else "lax",
+        "path": "/api",
+    }
+
+
 def start_session(user: User, db: Session, request: Request, response: Response):
     previous = request.cookies.get(COOKIE)
     if previous:
@@ -89,10 +102,8 @@ def start_session(user: User, db: Session, request: Request, response: Response)
     token = secrets.token_urlsafe(32)
     db.add(LoginSession(token_hash=token_hash(token), user_id=user.id, expires_at=now + LIFETIME))
     db.commit()
-    cross_site = os.getenv("AUTH_CROSS_SITE") == "1"
     response.set_cookie(
-        COOKIE, token, httponly=True, secure=cross_site or os.getenv("AUTH_SECURE_COOKIE") == "1",
-        samesite="none" if cross_site else "lax", max_age=int(LIFETIME.total_seconds()), path="/api",
+        COOKIE, token, httponly=True, max_age=int(LIFETIME.total_seconds()), **_cookie_options(request),
     )
     return profile(user)
 
@@ -154,4 +165,4 @@ def logout(request: Request, response: Response, db: Db):
     if token:
         db.query(LoginSession).filter(LoginSession.token_hash == token_hash(token)).delete()
         db.commit()
-    response.delete_cookie(COOKIE, path="/api")
+    response.delete_cookie(COOKIE, **_cookie_options(request))

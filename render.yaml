@@ -14,3 +14,5 @@ services:
         value: "2"
       - key: ALLOWED_ORIGINS
         value: https://interview-analyser-wine.vercel.app
+      - key: AUTH_CROSS_SITE
+        value: "1"
