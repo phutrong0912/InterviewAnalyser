@@ -68,6 +68,11 @@ export const deleteInterview = async (id) => {
   return res.data
 }
 
+export const renameInterview = async (id, title) => {
+  const res = await api.patch(`/interviews/${id}`, { title })
+  return res.data
+}
+
 export const getDashboard = async () => {
   const res = await api.get('/dashboard')
   return res.data

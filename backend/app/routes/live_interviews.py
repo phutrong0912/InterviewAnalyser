@@ -544,12 +544,12 @@ async def get_model_info():
 
 @router.get("")
 async def list_sessions(db: Session = Depends(get_db)):
-    """List recent completed live sessions (for future history views)."""
+    """List recent completed live sessions for history views."""
     sessions = (
         db.query(LiveInterviewSession)
         .filter(LiveInterviewSession.status == "completed")
         .order_by(LiveInterviewSession.created_at.desc())
-        .limit(20)
+        .limit(50)
         .all()
     )
     return {
@@ -561,8 +561,27 @@ async def list_sessions(db: Session = Depends(get_db)):
                 "technical_score": s.technical_score,
                 "communication_score": s.communication_score,
                 "speech_score": s.speech_score,
+                "words_per_minute": s.words_per_minute,
+                "fillers_total": s.fillers_total,
+                "duration_s": s.duration_s,
                 "total_questions": s.total_questions,
+                "categories": s.categories or [],
             }
             for s in sessions
         ]
     }
+
+
+@router.delete("/{session_id}")
+async def delete_live_session(session_id: int, db: Session = Depends(get_db)):
+    """Delete a live interview session and any saved answer audio files."""
+    session = db.query(LiveInterviewSession).filter(LiveInterviewSession.id == session_id).first()
+    if not session:
+        raise HTTPException(status_code=404, detail="Session not found")
+    import shutil
+    audio_dir = _AUDIO_DIR / str(session_id)
+    if audio_dir.exists():
+        shutil.rmtree(audio_dir, ignore_errors=True)
+    db.delete(session)
+    db.commit()
+    return {"deleted": True, "id": session_id}

@@ -484,6 +484,25 @@ async def download_pdf(interview_id: int, db: Session = Depends(get_db)):
     raise HTTPException(status_code=500, detail="PDF generation failed")
 
 
+class InterviewUpdateRequest(BaseModel):
+    title: str
+
+
+@router.patch("/{interview_id}")
+async def update_interview(interview_id: int, req: InterviewUpdateRequest, db: Session = Depends(get_db)):
+    """Rename an interview session."""
+    interview = db.query(Interview).filter(Interview.id == interview_id).first()
+    if not interview:
+        raise HTTPException(status_code=404, detail="Interview not found")
+    clean_title = (req.title or "").strip()
+    if not clean_title or len(clean_title) > 200:
+        raise HTTPException(status_code=422, detail="Title must be between 1 and 200 characters")
+    interview.title = clean_title
+    db.commit()
+    db.refresh(interview)
+    return interview_to_dict(interview)
+
+
 @router.delete("/{interview_id}")
 async def delete_interview(interview_id: int, db: Session = Depends(get_db)):
     """Delete an interview."""

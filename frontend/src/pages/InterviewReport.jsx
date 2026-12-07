@@ -2,9 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import {
   ArrowLeft, ArrowRight, Download, Brain, Mic, MessageSquareText, ListChecks, Sparkles, Check, AlertTriangle,
-  ChevronDown, Film, FileText, Loader2, BadgeCheck, Target, TrendingUp, Eye, Gauge, Lightbulb,
+  ChevronDown, Film, FileText, Loader2, BadgeCheck, Target, TrendingUp, Eye, Gauge, Lightbulb, Pencil, Copy, X,
 } from 'lucide-react'
-import { getInterview, getVideoUrl, getPdfUrl } from '../api'
+import { getInterview, getVideoUrl, getPdfUrl, renameInterview } from '../api'
+import { useToast } from '../components/Toast'
 import ScoreRing from '../components/ScoreRing'
 import MetricCard from '../components/MetricCard'
 import RadarChart from '../components/RadarChart'
@@ -101,12 +102,56 @@ function StarRow({ star }) {
 
 export default function InterviewReport() {
   const { id } = useParams()
+  const toast = useToast()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
   const [activeTime, setActiveTime] = useState(null)
   const [openQa, setOpenQa] = useState(0)
+  const [editingTitle, setEditingTitle] = useState(false)
+  const [draftTitle, setDraftTitle] = useState('')
+  const [savingTitle, setSavingTitle] = useState(false)
   const videoRef = useRef(null)
+
+  const handleRename = async () => {
+    const clean = draftTitle.trim()
+    if (!clean || clean === data?.title) { setEditingTitle(false); return }
+    setSavingTitle(true)
+    try {
+      const updated = await renameInterview(data.id, clean)
+      setData((prev) => ({ ...prev, title: updated.title }))
+      setEditingTitle(false)
+      toast.success('Interview renamed')
+    } catch {
+      toast.error('Could not rename interview')
+    } finally {
+      setSavingTitle(false)
+    }
+  }
+
+  const handleCopyTranscript = async () => {
+    const text = (data?.transcript || '').trim()
+    if (!text) return
+    try {
+      await navigator.clipboard.writeText(text)
+      toast.success('Transcript copied to clipboard')
+    } catch {
+      toast.error('Could not copy transcript')
+    }
+  }
+
+  const handleDownloadTranscript = () => {
+    const text = (data?.transcript || '').trim()
+    if (!text) return
+    const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${(data?.title || `interview_${id}`).replace(/[^a-z0-9-_]+/gi, '_')}_transcript.txt`
+    a.click()
+    URL.revokeObjectURL(url)
+    toast.success('Transcript downloaded')
+  }
 
   useEffect(() => {
     setLoading(true)
@@ -209,7 +254,42 @@ export default function InterviewReport() {
               <span className="badge badge-amber"><AlertTriangle size={11} /> Demo Mode — sample data</span>
             )}
           </div>
-          <p className="text-[13px] text-[var(--text-3)] mt-1.5 truncate max-w-xl">{d.title}</p>
+          {editingTitle ? (
+            <form
+              className="flex items-center gap-2 mt-2 max-w-md"
+              onSubmit={(e) => { e.preventDefault(); void handleRename() }}
+            >
+              <input
+                type="text"
+                value={draftTitle}
+                onChange={(e) => setDraftTitle(e.target.value)}
+                onKeyDown={(e) => { if (e.key === 'Escape') setEditingTitle(false) }}
+                maxLength={200}
+                autoFocus
+                aria-label="Interview title"
+                className="!py-1.5 text-[13px]"
+              />
+              <button type="submit" disabled={savingTitle} className="btn btn-primary btn-sm" aria-label="Save title">
+                <Check size={14} aria-hidden />
+              </button>
+              <button type="button" onClick={() => setEditingTitle(false)} className="btn btn-ghost btn-sm" aria-label="Cancel rename">
+                <X size={14} aria-hidden />
+              </button>
+            </form>
+          ) : (
+            <div className="flex items-center gap-2 mt-1.5 max-w-xl">
+              <p className="text-[13px] text-[var(--text-3)] truncate">{d.title}</p>
+              <button
+                type="button"
+                onClick={() => { setDraftTitle(d.title || ''); setEditingTitle(true) }}
+                className="p-1 rounded-md text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--accent-bg-2)] transition-colors cursor-pointer shrink-0"
+                aria-label="Rename interview"
+                title="Rename interview"
+              >
+                <Pencil size={12.5} aria-hidden />
+              </button>
+            </div>
+          )}
         </div>
         <a href={getPdfUrl(d.id)} target="_blank" rel="noreferrer" className="btn btn-secondary">
           <Download size={14} /> Download PDF
@@ -534,9 +614,21 @@ export default function InterviewReport() {
         </div>
 
         <div className="panel overflow-hidden flex flex-col">
-          <div className="px-5 py-4 border-b border-[var(--border-2)]">
-            <h2 className="text-[15px] font-bold text-[var(--text)]">Transcript</h2>
-            <p className="text-[12px] text-[var(--text-3)] mt-0.5">What was said, with detected issues highlighted</p>
+          <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-2)]">
+            <div>
+              <h2 className="text-[15px] font-bold text-[var(--text)]">Transcript</h2>
+              <p className="text-[12px] text-[var(--text-3)] mt-0.5">What was said, with detected issues highlighted</p>
+            </div>
+            {d.transcript && (
+              <div className="flex items-center gap-1.5">
+                <button type="button" onClick={handleCopyTranscript} className="btn btn-ghost btn-sm" title="Copy transcript">
+                  <Copy size={13} aria-hidden /> Copy
+                </button>
+                <button type="button" onClick={handleDownloadTranscript} className="btn btn-secondary btn-sm" title="Download transcript as .txt">
+                  <Download size={13} aria-hidden /> .TXT
+                </button>
+              </div>
+            )}
           </div>
           <div className="flex-1 p-5">
             <TranscriptViewer

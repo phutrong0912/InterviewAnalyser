@@ -65,3 +65,18 @@ export async function abandonLiveSession(sessionId) {
   const res = await api.post(`/live-interviews/${sessionId}/abandon`)
   return res.data
 }
+
+export async function listLiveSessions() {
+  const res = await api.get('/live-interviews')
+  return res.data
+}
+
+export async function getLiveReport(sessionId) {
+  const res = await api.get(`/live-interviews/${sessionId}/report`)
+  return res.data
+}
+
+export async function deleteLiveSession(sessionId) {
+  const res = await api.delete(`/live-interviews/${sessionId}`)
+  return res.data
+}

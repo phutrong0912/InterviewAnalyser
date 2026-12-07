@@ -17,6 +17,7 @@ from app.services.vision_service import analyze_video_nonverbal
 from app.services.scoring_service import (
     compute_speaking_pace_score, compute_communication_score,
     compute_answer_quality_score, compute_confidence_score,
+    compute_fluency_score, compute_clarity_score,
     compute_vocabulary_score, compute_relevance_score,
     compute_nonverbal_score, compute_overall_score,
     generate_coaching_feedback, generate_improvement_plan,
@@ -185,20 +186,23 @@ def analyze_interview(video_path: str, is_demo: bool = False, context: Optional[
         # 8. Compute all scores
         logger.info("Step 8: Computing scores...")
         speaking_pace_score = compute_speaking_pace_score(speech_analysis.get("words_per_minute", 0))
-        communication_score = compute_communication_score(content_analysis, speech_analysis)
+        fluency_score = compute_fluency_score(speech_analysis, content_analysis)
+        clarity_score = compute_clarity_score(content_analysis, speech_analysis)
+        calibrated_content = {**content_analysis, "fluency_score": fluency_score, "clarity_score": clarity_score}
+        communication_score = compute_communication_score(calibrated_content, speech_analysis)
         answer_quality_score = compute_answer_quality_score(qa_analyses)
         confidence_score = compute_confidence_score(
-            speech_analysis, content_analysis, speech_analysis.get("delivery", {})
+            speech_analysis, calibrated_content, speech_analysis.get("delivery", {})
         )
-        vocabulary_score = compute_vocabulary_score(content_analysis)
+        vocabulary_score = compute_vocabulary_score(content_analysis, speech_analysis)
         relevance_score = compute_relevance_score(qa_analyses, content_analysis)
         nonverbal_score = compute_nonverbal_score(video_analysis)
 
         scores = {
             "communication_score": communication_score,
             "answer_quality_score": answer_quality_score,
-            "clarity_score": content_analysis.get("clarity_score", 70),
-            "fluency_score": content_analysis.get("fluency_score", 70),
+            "clarity_score": clarity_score,
+            "fluency_score": fluency_score,
             "speaking_pace_score": speaking_pace_score,
             "confidence_score": confidence_score,
             "relevance_score": relevance_score,
@@ -213,16 +217,16 @@ def analyze_interview(video_path: str, is_demo: bool = False, context: Optional[
 
         # 9. ML prediction
         logger.info("Step 9: ML prediction...")
-        ml_features = extract_features(speech_analysis, content_analysis, qa_analyses, video_analysis)
+        ml_features = extract_features(speech_analysis, calibrated_content, qa_analyses, video_analysis)
         ml_result = predict(ml_features)
         result["ml_prediction"] = ml_result
 
-        # Combine ML prediction with rule-based score
+        # Combine rule-based rubric (authoritative) with ML reference score
         rule_based_score = compute_overall_score(scores)
         ml_score = ml_result.get("predicted_score")
 
         if ml_score is not None:
-            overall_score = round(rule_based_score * 0.5 + ml_score * 0.5, 1)
+            overall_score = round(rule_based_score * 0.85 + ml_score * 0.15, 1)
         else:
             overall_score = rule_based_score
 

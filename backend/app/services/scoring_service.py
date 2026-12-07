@@ -106,18 +106,52 @@ def compute_confidence_score(
     return round(min(100, max(0, score)), 1)
 
 
-def compute_vocabulary_score(content: Dict) -> float:
-    """Compute vocabulary score."""
+def compute_fluency_score(speech: Dict, content: Dict) -> float:
+    """Compute fluency score combining text flow, filler rate, and long pauses."""
+    base_fluency = content.get("fluency_score", 80)
+    filler_info = speech.get("filler_words", {})
+    filler_rate = float(filler_info.get("rate_per_minute", 0) or 0)
+    pauses_info = speech.get("pauses", {})
+    long_pauses = int(pauses_info.get("long_pauses", 0) or 0)
+    avg_pause = float(pauses_info.get("average_pause_duration", 0) or 0)
+
+    filler_penalty = min(40.0, filler_rate * 3.0)
+    pause_penalty = min(25.0, long_pauses * 6.0 + max(0.0, (avg_pause - 1.2) * 8.0))
+    score = base_fluency * 0.45 + max(0.0, 100.0 - filler_penalty - pause_penalty) * 0.55
+    return round(min(100.0, max(15.0, score)), 1)
+
+
+def compute_clarity_score(content: Dict, speech: Dict) -> float:
+    """Compute clarity score factoring in repetition, filler density, and short/vague answers."""
+    base_clarity = content.get("clarity_score", 80)
+    filler_rate = float(speech.get("filler_words", {}).get("rate_per_minute", 0) or 0)
+    total_words = int(speech.get("total_words", 0) or 0)
+
+    filler_penalty = min(25.0, filler_rate * 2.0)
+    brevity_penalty = 12.0 if 0 < total_words < 80 else (5.0 if 0 < total_words < 110 else 0.0)
+    score = base_clarity - filler_penalty - brevity_penalty
+    return round(min(100.0, max(20.0, score)), 1)
+
+
+def compute_vocabulary_score(content: Dict, speech: Optional[Dict] = None) -> float:
+    """Compute vocabulary score, discounting short transcripts and heavy filler usage."""
     diversity = content.get("vocabulary_diversity", 0.5)
     repetition = content.get("repetition_rate", 0.2)
     keywords = len(content.get("keywords", []))
 
-    diversity_score = min(100, diversity * 120)
-    repetition_penalty = min(30, repetition * 100)
-    keyword_bonus = min(20, keywords * 2)
+    diversity_score = min(92.0, diversity * 112.0)
+    repetition_penalty = min(30.0, repetition * 100.0)
+    keyword_bonus = min(16.0, keywords * 1.8)
 
-    score = diversity_score - repetition_penalty + keyword_bonus + 20
-    return round(min(100, max(0, score)), 1)
+    raw = diversity_score - repetition_penalty + keyword_bonus + 8.0
+    if speech:
+        total_words = int(speech.get("total_words", 0) or 0)
+        filler_rate = float(speech.get("filler_words", {}).get("rate_per_minute", 0) or 0)
+        if total_words > 0:
+            length_factor = min(1.0, max(0.62, total_words / 135.0))
+            raw *= length_factor
+        raw -= min(20.0, filler_rate * 1.6)
+    return round(min(100.0, max(20.0, raw)), 1)
 
 
 def compute_relevance_score(qa_analyses: List[Dict], content: Dict) -> float:

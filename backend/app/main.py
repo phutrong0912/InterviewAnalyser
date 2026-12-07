@@ -83,7 +83,7 @@ async def root():
     }
 
 
-@app.get("/api/health")
+@app.api_route("/api/health", methods=["GET", "HEAD"])
 async def health_check():
     return {"status": "healthy", "app": "InterviewIQ", "version": "1.0.0"}
 
