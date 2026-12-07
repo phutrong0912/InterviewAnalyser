@@ -350,7 +350,13 @@ async def list_interviews(
     limit: int = Query(50, ge=1, le=100),
 ):
     """List all interviews."""
-    interviews = db.query(Interview).order_by(Interview.created_at.desc()).offset(skip).limit(limit).all()
+    interviews = (
+        db.query(Interview)
+        .order_by(Interview.created_at.desc(), Interview.id.desc())
+        .offset(skip)
+        .limit(limit)
+        .all()
+    )
     total = db.query(Interview).count()
     return {
         "interviews": [interview_to_dict(i) for i in interviews],
