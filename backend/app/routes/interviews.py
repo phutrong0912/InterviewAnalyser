@@ -213,6 +213,7 @@ async def analyze(interview_id: int, user: CurrentUser, db: Session = Depends(ge
         method = analysis.get("transcription", {}).get("method", "")
         if method in ("none", "demo"):
             interview.is_demo = True
+        analysis = _to_native(analysis)
         _update_interview_from_analysis(interview, analysis, db)
 
         # Save QA analyses
@@ -274,8 +275,25 @@ async def analyze(interview_id: int, user: CurrentUser, db: Session = Depends(ge
         _analysis_stages.pop(interview_id, None)
 
 
+def _to_native(obj):
+    """Recursively convert NumPy scalars/arrays to native Python types for PostgreSQL/JSON safety."""
+    if isinstance(obj, dict):
+        return {k: _to_native(v) for k, v in obj.items()}
+    if isinstance(obj, list):
+        return [_to_native(v) for v in obj]
+    if isinstance(obj, tuple):
+        return tuple(_to_native(v) for v in obj)
+    if hasattr(obj, "item") and callable(obj.item):
+        try:
+            return obj.item()
+        except Exception:
+            pass
+    return obj
+
+
 def _update_interview_from_analysis(interview: Interview, analysis: dict, db: Session):
     """Update interview record with analysis results."""
+    analysis = _to_native(analysis)
     scores = analysis.get("scores", {})
     speech = analysis.get("speech_analysis", {})
     video = analysis.get("video_analysis", {})

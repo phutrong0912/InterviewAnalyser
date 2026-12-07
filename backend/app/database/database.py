@@ -25,6 +25,17 @@ def _resolve_database_url() -> str:
 DATABASE_URL = _resolve_database_url()
 IS_SQLITE = DATABASE_URL.startswith("sqlite")
 
+if not IS_SQLITE:
+    try:
+        import numpy as _np
+        from psycopg2.extensions import AsIs, register_adapter
+
+        register_adapter(_np.floating, lambda v: AsIs(float(v)))
+        register_adapter(_np.integer, lambda v: AsIs(int(v)))
+        register_adapter(_np.bool_, lambda v: AsIs(bool(v)))
+    except Exception:
+        pass
+
 engine_kwargs = (
     {"connect_args": {"check_same_thread": False}}
     if IS_SQLITE

@@ -86,3 +86,20 @@ def test_ml_answer_feature_parity():
     assert isinstance(feats, dict) and len(feats) >= 5
     for val in feats.values():
         assert isinstance(val, (int, float))
+
+
+def test_to_native_converts_numpy_scalars_for_postgres():
+    import numpy as np
+    from app.routes.interviews import _to_native
+
+    payload = {
+        "avg_pause_duration": np.float64(0.38),
+        "total_words": np.int64(33),
+        "ok": np.bool_(True),
+        "nested": [{"x": np.float32(1.5)}],
+    }
+    clean = _to_native(payload)
+    assert type(clean["avg_pause_duration"]) is float
+    assert type(clean["total_words"]) is int
+    assert type(clean["ok"]) is bool
+    assert type(clean["nested"][0]["x"]) is float
