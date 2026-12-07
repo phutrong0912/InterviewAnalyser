@@ -5,6 +5,7 @@ import {
   ChevronDown, Film, FileText, Loader2, BadgeCheck, Target, TrendingUp, Eye, Gauge, Lightbulb, Pencil, Copy, X,
 } from 'lucide-react'
 import { getInterview, getVideoUrl, getPdfUrl, renameInterview } from '../api'
+import { preferredLanguage } from '../language'
 import { useToast } from '../components/Toast'
 import ScoreRing from '../components/ScoreRing'
 import MetricCard from '../components/MetricCard'
@@ -222,15 +223,17 @@ export default function InterviewReport() {
   const behavioral = qa.some((q) => q.category === 'behavioral')
   const inProgress = d.status === 'processing'
 
-  // Weakest real dimension — drives the "Your Next Focus" panel
-  let focus = null
   const scored = METRIC_DEFS
     .map(({ key, title }) => ({ key, title, v: S[key] }))
-    .filter((x) => x.v != null)
-  if (scored.length) {
-    const min = scored.reduce((a, b) => (b.v < a.v ? b : a))
-    focus = { ...min, caption: captionFor(min.key, d), tone: scoreTone(min.v), label: scoreLabel(min.v) }
-  }
+    .filter(({ v }) => Number.isFinite(v))
+    .sort((a, b) => a.v - b.v)
+  const focus = scored[0]
+  const secondFocus = scored[1]
+  const strongest = scored.at(-1)
+  const strength = scored.length > 1 && strongest.v >= 70 ? strongest : null
+  const practiceDraft = focus && (preferredLanguage() === 'vi-VN'
+    ? `Hãy giúp tôi luyện phỏng vấn, tập trung cải thiện ${focus.title} (${Math.round(focus.v)}/100). Hãy hỏi tôi một câu để luyện tập.`
+    : `Help me practice for an interview. My lowest score was ${focus.title} (${Math.round(focus.v)}/100). Ask me one practice question and give me feedback on my answer.`)
 
   const tooltipStyle = {
     background: 'var(--surface-2)',
@@ -340,6 +343,11 @@ export default function InterviewReport() {
                   <p className="text-[13.5px] text-[var(--text-2)] leading-relaxed">{coaching.overall_assessment}</p>
                 </div>
               )}
+              {strength && (
+                <p className="text-[13px] text-[var(--text-2)]">
+                  <strong>Strength</strong> · {strength.title} · {Math.round(strength.v)}/100
+                </p>
+              )}
               {focus ? (
                 <div
                   className="relative overflow-hidden rounded-xl border px-4 py-4 flex flex-wrap items-center gap-4"
@@ -355,23 +363,22 @@ export default function InterviewReport() {
                     <p className="kicker mb-1">Your Next Focus</p>
                     <h2 className="text-[16px] font-bold text-[var(--text)]">{focus.title}</h2>
                     <p className="text-[12.5px] text-[var(--text-2)] mt-1 leading-relaxed">
-                      {focus.caption}{' '}
-                      <span className="font-bold" style={{ color: focus.tone }}>Score {Math.round(focus.v)} · {focus.label}</span>
+                      {captionFor(focus.key, d)}{' '}
+                      <span className="font-bold" style={{ color: scoreTone(focus.v) }}>Score {Math.round(focus.v)} · {scoreLabel(focus.v)}</span>
                     </p>
                   </div>
-                  <button
-                    className="btn btn-primary btn-sm shrink-0"
-                    onClick={() => {
-                      const el = document.getElementById('practice-plan') || document.getElementById('answer-analysis')
-                      el?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-                    }}
-                  >
-                    Practice This <ArrowRight size={14} />
-                  </button>
+                  <Link to="/coach" state={{ practiceDraft }} className="btn btn-primary btn-sm shrink-0">
+                    Practice with Coach <ArrowRight size={14} />
+                  </Link>
                 </div>
               ) : (
                 <p className="text-[13px] text-[var(--text-3)]">
                   Dimension-level scores were not available for this recording.
+                </p>
+              )}
+              {secondFocus && secondFocus.key !== strength?.key && (
+                <p className="text-[13px] text-[var(--text-2)]">
+                  <strong>Second priority</strong> · {secondFocus.title} · {Math.round(secondFocus.v)}/100
                 </p>
               )}
             </div>

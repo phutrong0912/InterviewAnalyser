@@ -93,11 +93,29 @@ export default function SettingsPage() {
     setBusy(true)
     setCleared(false)
     try {
-      const { interviews } = await getInterviews(0, 500)
-      for (const i of interviews || []) { try { await deleteInterview(i.id) } catch {} }
+      const ids = new Set()
+      const pageSize = 100
+      for (let skip = 0; ; skip += pageSize) {
+        const { interviews, total } = await getInterviews(skip, pageSize)
+        interviews.forEach(({ id }) => ids.add(id))
+        if (interviews.length < pageSize || skip + pageSize >= total) break
+      }
+
+      let failed = 0
+      for (const id of ids) {
+        try {
+          await deleteInterview(id)
+        } catch (error) {
+          if (error?.response?.status !== 404) failed += 1
+        }
+      }
+      if (failed) {
+        toast.error(`Could not delete ${failed} of ${ids.size} interviews. Please try again.`)
+        return
+      }
       setCleared(true)
       setConfirmOpen(false)
-      toast.success('All interview history cleared')
+      toast.success('Recorded interview history cleared')
       setTimeout(() => setCleared(false), 3000)
     } catch {
       toast.error('Failed to clear history. Please try again.')
@@ -162,8 +180,8 @@ export default function SettingsPage() {
 
       <Panel icon={Database} title="Data" desc="Manage stored interview recordings and analyses." tone="danger">
         <Row
-          title="Delete interview history"
-          desc="Permanently removes every interview, video and analysis from this machine. This cannot be undone."
+          title="Delete recorded interview history"
+          desc="Permanently removes uploaded recordings and their analyses."
         >
           <button type="button" className="btn btn-danger min-w-[130px] justify-center" onClick={() => setConfirmOpen(true)} disabled={busy}>
             {busy ? (
@@ -179,8 +197,8 @@ export default function SettingsPage() {
 
       <ConfirmDialog
         open={confirmOpen}
-        title="Delete all interview history?"
-        description="This permanently removes every recorded interview, video, and analysis from this machine. This action cannot be undone."
+        title="Delete all recorded interview history?"
+        description="This permanently removes uploaded recordings and their analyses. This action cannot be undone."
         confirmLabel="Delete all"
         tone="danger"
         busy={busy}

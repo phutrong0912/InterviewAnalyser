@@ -1,3 +1,4 @@
+import { useLocation } from 'react-router-dom'
 import { preferredLanguage } from '../language'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
@@ -128,10 +129,11 @@ const VI_STARTERS = [
 
 export default function CoachPage() {
   const language = preferredLanguage()
+  const practiceDraft = useLocation().state?.practiceDraft
   const [sessions, setSessions] = useState([])
   const [activeId, setActiveId] = useState(null)
   const [messages, setMessages] = useState([])
-  const [input, setInput] = useState('')
+  const [input, setInput] = useState(() => practiceDraft || '')
   const [sending, setSending] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [attachOpen, setAttachOpen] = useState(false)
@@ -150,17 +152,6 @@ export default function CoachPage() {
   const speakRepliesRef = useRef(false)
   speakRepliesRef.current = speakReplies
 
-  /* ---------- sessions bootstrap ---------- */
-  useEffect(() => {
-    listCoachSessions()
-      .then((d) => {
-        const list = d.sessions || []
-        setSessions(list)
-        if (list.length) loadSession(list[0].id)
-      })
-      .catch(() => {})
-  }, [])
-
   const loadSession = useCallback(async (id) => {
     try {
       const d = await getCoachSession(id)
@@ -172,6 +163,17 @@ export default function CoachPage() {
       setError('Could not load that conversation.')
     }
   }, [])
+
+  /* ---------- sessions bootstrap ---------- */
+  useEffect(() => {
+    listCoachSessions()
+      .then((d) => {
+        const list = d.sessions || []
+        setSessions(list)
+        if (list.length && !practiceDraft) loadSession(list[0].id)
+      })
+      .catch(() => {})
+  }, [loadSession, practiceDraft])
 
   const newChat = useCallback(async () => {
     setError('')
