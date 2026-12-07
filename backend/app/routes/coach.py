@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from app.routes.auth import CurrentUser
 from app.database.database import get_db
 from app.models.models import Interview, LiveInterviewSession, CoachSession
 from app.services import coach_service as cs
@@ -97,7 +98,7 @@ def _derive_title(session: CoachSession):
 def _attach_snapshot(session: CoachSession, kind: str, ref_id: int, db: Session):
     """Load a completed analysis into the coach's context (read-only)."""
     if kind == "video":
-        it = db.query(Interview).filter(Interview.id == ref_id).first()
+        it = db.query(Interview).filter(Interview.id == ref_id, Interview.user_id == session.user_id).first()
         if not it:
             raise HTTPException(status_code=404, detail="Interview not found")
         if it.status != "completed":
@@ -118,7 +119,7 @@ def _attach_snapshot(session: CoachSession, kind: str, ref_id: int, db: Session)
         session.snapshot_source_id = it.id
         return f"Attached video analysis \"{it.title}\" ({it.id})."
     # live
-    rep = db.query(LiveInterviewSession).filter(LiveInterviewSession.id == ref_id).first()
+    rep = db.query(LiveInterviewSession).filter(LiveInterviewSession.id == ref_id, LiveInterviewSession.user_id == session.user_id).first()
     if not rep:
         raise HTTPException(status_code=404, detail="Live session not found")
     if rep.status != "completed":
@@ -145,8 +146,8 @@ def _attach_snapshot(session: CoachSession, kind: str, ref_id: int, db: Session)
 # ---------------------------------------------------------------------------
 
 @router.post("/sessions", response_model=NewSessionResponse)
-async def create_session(db: Session = Depends(get_db)):
-    session = CoachSession(title="New chat", messages=[], mode="coaching", tone="friendly")
+async def create_session(user: CurrentUser, db: Session = Depends(get_db)):
+    session = CoachSession(user_id=user.id, title="New chat", messages=[], mode="coaching", tone="friendly")
     db.add(session)
     db.commit()
     db.refresh(session)
@@ -154,9 +155,10 @@ async def create_session(db: Session = Depends(get_db)):
 
 
 @router.get("/sessions")
-async def list_sessions(db: Session = Depends(get_db)):
+async def list_sessions(user: CurrentUser, db: Session = Depends(get_db)):
     sessions = (
         db.query(CoachSession)
+        .filter(CoachSession.user_id == user.id)
         .order_by(CoachSession.updated_at.desc())
         .limit(50)
         .all()
@@ -174,16 +176,16 @@ async def list_sessions(db: Session = Depends(get_db)):
 
 
 @router.get("/sessions/{session_id}")
-async def get_session(session_id: int, db: Session = Depends(get_db)):
-    session = db.query(CoachSession).filter(CoachSession.id == session_id).first()
+async def get_session(session_id: int, user: CurrentUser, db: Session = Depends(get_db)):
+    session = db.query(CoachSession).filter(CoachSession.id == session_id, CoachSession.user_id == user.id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Coach session not found")
     return _session_dict(session, with_messages=True)
 
 
 @router.delete("/sessions/{session_id}")
-async def delete_session(session_id: int, db: Session = Depends(get_db)):
-    session = db.query(CoachSession).filter(CoachSession.id == session_id).first()
+async def delete_session(session_id: int, user: CurrentUser, db: Session = Depends(get_db)):
+    session = db.query(CoachSession).filter(CoachSession.id == session_id, CoachSession.user_id == user.id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Coach session not found")
     db.delete(session)
@@ -192,9 +194,9 @@ async def delete_session(session_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/sessions/{session_id}/attach")
-async def attach_analysis(session_id: int, req: AttachRequest, db: Session = Depends(get_db)):
+async def attach_analysis(session_id: int, req: AttachRequest, user: CurrentUser, db: Session = Depends(get_db)):
     """Give the coach a completed analysis (video or live) to discuss."""
-    session = db.query(CoachSession).filter(CoachSession.id == session_id).first()
+    session = db.query(CoachSession).filter(CoachSession.id == session_id, CoachSession.user_id == user.id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Coach session not found")
     msg = _attach_snapshot(session, req.kind, req.id, db)
@@ -208,9 +210,9 @@ async def attach_analysis(session_id: int, req: AttachRequest, db: Session = Dep
 
 
 @router.post("/sessions/{session_id}/talk", response_model=TalkResponse)
-async def talk(session_id: int, req: TalkRequest, db: Session = Depends(get_db)):
+async def talk(session_id: int, req: TalkRequest, user: CurrentUser, db: Session = Depends(get_db)):
     """Send one user message; get the coach's contextual reply."""
-    session = db.query(CoachSession).filter(CoachSession.id == session_id).first()
+    session = db.query(CoachSession).filter(CoachSession.id == session_id, CoachSession.user_id == user.id).first()
     if not session:
         raise HTTPException(status_code=404, detail="Coach session not found")
 
@@ -297,18 +299,18 @@ async def talk(session_id: int, req: TalkRequest, db: Session = Depends(get_db))
 
 
 @router.get("/context")
-async def coach_context(db: Session = Depends(get_db)):
+async def coach_context(user: CurrentUser, db: Session = Depends(get_db)):
     """Completed analyses the coach can attach (newest first)."""
     videos = (
         db.query(Interview)
-        .filter(Interview.status == "completed")
+        .filter(Interview.status == "completed", Interview.user_id == user.id)
         .order_by(Interview.created_at.desc())
         .limit(15)
         .all()
     )
     lives = (
         db.query(LiveInterviewSession)
-        .filter(LiveInterviewSession.status == "completed")
+        .filter(LiveInterviewSession.status == "completed", LiveInterviewSession.user_id == user.id)
         .order_by(LiveInterviewSession.created_at.desc())
         .limit(15)
         .all()

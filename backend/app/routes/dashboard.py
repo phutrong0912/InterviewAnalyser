@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
+from app.routes.auth import CurrentUser
 from app.database.database import get_db
 from app.models.models import Interview, ProgressRecord
 
@@ -14,12 +15,12 @@ router = APIRouter(prefix="/api", tags=["dashboard"])
 
 
 @router.get("/dashboard")
-async def get_dashboard(db: Session = Depends(get_db)):
+async def get_dashboard(user: CurrentUser, db: Session = Depends(get_db)):
     """Get dashboard summary data."""
-    total_interviews = db.query(Interview).filter(Interview.status == "completed").count()
+    total_interviews = db.query(Interview).filter(Interview.status == "completed", Interview.user_id == user.id).count()
     recent_interviews = (
         db.query(Interview)
-        .filter(Interview.status == "completed")
+        .filter(Interview.status == "completed", Interview.user_id == user.id)
         .order_by(Interview.created_at.desc())
         .limit(5)
         .all()
@@ -27,7 +28,7 @@ async def get_dashboard(db: Session = Depends(get_db)):
 
     avg_score = (
         db.query(func.avg(Interview.overall_score))
-        .filter(Interview.status == "completed")
+        .filter(Interview.status == "completed", Interview.user_id == user.id)
         .scalar()
     )
 
@@ -41,10 +42,10 @@ async def get_dashboard(db: Session = Depends(get_db)):
             improvement = round(scores[0] - scores[-1], 1)
 
     # Average metrics
-    avg_comm = db.query(func.avg(Interview.communication_score)).filter(Interview.status == "completed").scalar()
-    avg_fillers = db.query(func.avg(Interview.filler_rate)).filter(Interview.status == "completed").scalar()
-    avg_pace = db.query(func.avg(Interview.words_per_minute)).filter(Interview.status == "completed").scalar()
-    avg_answer = db.query(func.avg(Interview.answer_quality_score)).filter(Interview.status == "completed").scalar()
+    avg_comm = db.query(func.avg(Interview.communication_score)).filter(Interview.status == "completed", Interview.user_id == user.id).scalar()
+    avg_fillers = db.query(func.avg(Interview.filler_rate)).filter(Interview.status == "completed", Interview.user_id == user.id).scalar()
+    avg_pace = db.query(func.avg(Interview.words_per_minute)).filter(Interview.status == "completed", Interview.user_id == user.id).scalar()
+    avg_answer = db.query(func.avg(Interview.answer_quality_score)).filter(Interview.status == "completed", Interview.user_id == user.id).scalar()
 
     return {
         "total_interviews": total_interviews,
@@ -72,13 +73,14 @@ async def get_dashboard(db: Session = Depends(get_db)):
 
 @router.get("/progress")
 async def get_progress(
+    user: CurrentUser,
     db: Session = Depends(get_db),
     limit: int = Query(20, ge=1, le=100),
 ):
     """Get progress tracking data."""
     records = (
         db.query(Interview)
-        .filter(Interview.status == "completed")
+        .filter(Interview.status == "completed", Interview.user_id == user.id)
         .order_by(Interview.created_at.asc())
         .limit(limit)
         .all()
@@ -157,13 +159,14 @@ def _compute_trend_inv(values):
 
 @router.get("/interviews/compare")
 async def compare_interviews(
+    user: CurrentUser,
     id1: int = Query(...),
     id2: int = Query(...),
     db: Session = Depends(get_db),
 ):
     """Compare two interviews."""
-    i1 = db.query(Interview).filter(Interview.id == id1).first()
-    i2 = db.query(Interview).filter(Interview.id == id2).first()
+    i1 = db.query(Interview).filter(Interview.id == id1, Interview.user_id == user.id).first()
+    i2 = db.query(Interview).filter(Interview.id == id2, Interview.user_id == user.id).first()
 
     if not i1 or not i2:
         raise HTTPException(status_code=404, detail="One or both interviews not found")
