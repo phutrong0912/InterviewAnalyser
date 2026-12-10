@@ -127,6 +127,7 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
 
   const [camState, setCamState] = useState('idle') // idle | ok | denied
   const [micState, setMicState] = useState('idle')
+  const [mediaHint, setMediaHint] = useState('')
   const videoRef = useRef(null)
   const streamRef = useRef(null)
   // When Start is pressed the probe stream is handed to the interview page so
@@ -134,9 +135,22 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
   const transferredRef = useRef(false)
 
   const probe = useCallback(async (signal) => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCamState('denied')
+      setMicState('denied')
+      setMediaHint('Your browser or embedded view does not allow camera/microphone access. Open this page in Chrome/Edge over HTTPS, or use Type mode.')
+      return
+    }
+    // Stop any previous partial stream before re-probing
+    streamRef.current?.getTracks().forEach((t) => t.stop())
+    streamRef.current = null
+    setCamState('idle')
+    setMicState('idle')
+    setMediaHint('')
+
     try {
       const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
-      if (signal.aborted) { s.getTracks().forEach((track) => track.stop()); return }
+      if (signal?.aborted) { s.getTracks().forEach((track) => track.stop()); return }
       streamRef.current = s
       if (videoRef.current) {
         videoRef.current.srcObject = s
@@ -144,9 +158,45 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
       }
       setCamState('ok')
       setMicState('ok')
-    } catch {
-      setCamState('denied')
-      setMicState('denied')
+      return
+    } catch (err) {
+      const name = err?.name || ''
+      // Try microphone-only so users without a webcam (or with camera blocked) can still speak
+      let gotMic = false
+      let gotCam = false
+      const combined = new MediaStream()
+      try {
+        const audioOnly = await navigator.mediaDevices.getUserMedia({ audio: true })
+        if (signal?.aborted) { audioOnly.getTracks().forEach((t) => t.stop()); return }
+        audioOnly.getAudioTracks().forEach((t) => combined.addTrack(t))
+        gotMic = true
+      } catch { /* mic unavailable */ }
+
+      try {
+        const videoOnly = await navigator.mediaDevices.getUserMedia({ video: true })
+        if (signal?.aborted) { videoOnly.getTracks().forEach((t) => t.stop()); return }
+        videoOnly.getVideoTracks().forEach((t) => combined.addTrack(t))
+        gotCam = true
+      } catch { /* cam unavailable */ }
+
+      if (combined.getTracks().length > 0) {
+        streamRef.current = combined
+        if (gotCam && videoRef.current) {
+          videoRef.current.srcObject = combined
+          videoRef.current.play?.().catch(() => {})
+        }
+      }
+      setCamState(gotCam ? 'ok' : 'denied')
+      setMicState(gotMic ? 'ok' : 'denied')
+      if (!gotCam || !gotMic) {
+        setMediaHint(
+          name === 'NotFoundError' || name === 'DevicesNotFoundError'
+            ? 'No camera or microphone was detected on this device. You can still use Type mode.'
+            : name === 'NotAllowedError' || name === 'PermissionDeniedError'
+              ? 'Browser blocked permission. Click the camera/lock icon in your browser address bar to Allow, then click Retry (or open in Chrome/Edge).'
+              : 'Device is unavailable or in use by another app. Close other video apps and click Retry.'
+        )
+      }
     }
   }, [])
 
@@ -201,11 +251,20 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
               <p className="text-[13.5px] font-semibold text-[#f6efe6]">
                 {camState === 'denied' ? 'Camera access blocked' : 'Camera is off'}
               </p>
-              <p className="text-[12px] text-[#d6c9bc]/75 max-w-xs">
+              <p className="text-[12px] text-[#d6c9bc]/80 max-w-sm leading-relaxed">
                 {camState === 'denied'
-                  ? 'You can still continue with microphone or typed answers.'
+                  ? (mediaHint || 'You can still continue with microphone or typed answers.')
                   : 'Turn your camera back on anytime before or during the interview.'}
               </p>
+              {camState === 'denied' && (
+                <button
+                  type="button"
+                  onClick={() => probe()}
+                  className="btn btn-secondary btn-sm mt-1"
+                >
+                  <RotateCcw size={13} aria-hidden /> Retry Camera &amp; Mic
+                </button>
+              )}
             </div>
           )}
           <MediaControlBar
@@ -228,6 +287,15 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
             {micEnabled && micState !== 'denied' ? <Mic size={11} aria-hidden /> : <MicOff size={11} aria-hidden />}
             {micState === 'denied' ? 'Microphone blocked' : !micEnabled ? 'Microphone muted' : micState === 'ok' ? 'Microphone ready' : 'Checking mic…'}
           </span>
+          {(camState === 'denied' || micState === 'denied') && (
+            <button
+              type="button"
+              onClick={() => probe()}
+              className="badge badge-indigo cursor-pointer hover:opacity-90"
+            >
+              <RotateCcw size={11} aria-hidden /> Retry access
+            </button>
+          )}
           {camEnabled && camState === 'ok' && (
             <span className="badge badge-gray">
               <FlipHorizontal2 size={11} aria-hidden /> {mirrored ? 'Mirrored' : 'Original'}
