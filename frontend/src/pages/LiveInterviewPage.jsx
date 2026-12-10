@@ -125,8 +125,8 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
   const maxQuestions = Math.min(40, available)
   const count = Math.min(totalQuestions, maxQuestions)
 
-  const [camState, setCamState] = useState('idle') // idle | ok | denied
-  const [micState, setMicState] = useState('idle')
+  const [camState, setCamState] = useState('idle') // idle | ok | missing | denied
+  const [micState, setMicState] = useState('idle') // idle | ok | missing | denied
   const [mediaHint, setMediaHint] = useState('')
   const videoRef = useRef(null)
   const streamRef = useRef(null)
@@ -159,25 +159,31 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
       setCamState('ok')
       setMicState('ok')
       return
-    } catch (err) {
-      const name = err?.name || ''
-      // Try microphone-only so users without a webcam (or with camera blocked) can still speak
+    } catch {
+      // Try microphone and camera independently so users without a webcam
+      // (or with only one device permitted) still get full working hardware.
       let gotMic = false
       let gotCam = false
+      let camErrName = ''
+      let micErrName = ''
       const combined = new MediaStream()
       try {
         const audioOnly = await navigator.mediaDevices.getUserMedia({ audio: true })
         if (signal?.aborted) { audioOnly.getTracks().forEach((t) => t.stop()); return }
         audioOnly.getAudioTracks().forEach((t) => combined.addTrack(t))
         gotMic = true
-      } catch { /* mic unavailable */ }
+      } catch (e) {
+        micErrName = e?.name || ''
+      }
 
       try {
         const videoOnly = await navigator.mediaDevices.getUserMedia({ video: true })
         if (signal?.aborted) { videoOnly.getTracks().forEach((t) => t.stop()); return }
         videoOnly.getVideoTracks().forEach((t) => combined.addTrack(t))
         gotCam = true
-      } catch { /* cam unavailable */ }
+      } catch (e) {
+        camErrName = e?.name || ''
+      }
 
       if (combined.getTracks().length > 0) {
         streamRef.current = combined
@@ -186,16 +192,26 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
           videoRef.current.play?.().catch(() => {})
         }
       }
-      setCamState(gotCam ? 'ok' : 'denied')
-      setMicState(gotMic ? 'ok' : 'denied')
-      if (!gotCam || !gotMic) {
-        setMediaHint(
-          name === 'NotFoundError' || name === 'DevicesNotFoundError'
-            ? 'No camera or microphone was detected on this device. You can still use Type mode.'
-            : name === 'NotAllowedError' || name === 'PermissionDeniedError'
-              ? 'Browser blocked permission. Click the camera/lock icon in your browser address bar to Allow, then click Retry (or open in Chrome/Edge).'
-              : 'Device is unavailable or in use by another app. Close other video apps and click Retry.'
-        )
+
+      const camMissing = camErrName === 'NotFoundError' || camErrName === 'DevicesNotFoundError' || camErrName === 'OverconstrainedError'
+      const micMissing = micErrName === 'NotFoundError' || micErrName === 'DevicesNotFoundError' || micErrName === 'OverconstrainedError'
+      setCamState(gotCam ? 'ok' : camMissing ? 'missing' : 'denied')
+      setMicState(gotMic ? 'ok' : micMissing ? 'missing' : 'denied')
+
+      if (!gotCam) {
+        if (camMissing && gotMic) {
+          setMediaHint('Your microphone is ready — you can run the full voice interview without video.')
+        } else if (camMissing) {
+          setMediaHint('No camera or microphone was detected on this device. Connect a device or use Type mode.')
+        } else if (camErrName === 'NotAllowedError' || camErrName === 'PermissionDeniedError') {
+          setMediaHint(
+            gotMic
+              ? 'Camera permission is blocked. Your microphone is ready, or allow camera access in browser settings and click Retry.'
+              : 'Browser blocked permission. Click the camera/lock icon in your browser address bar to Allow, then click Retry.'
+          )
+        } else {
+          setMediaHint('Camera is unavailable or in use by another app. Close other video apps and click Retry.')
+        }
       }
     }
   }, [])
@@ -240,54 +256,54 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
             autoPlay
             muted
             playsInline
-            className={`w-full h-full object-cover transition-opacity duration-200 ${mirrored ? '-scale-x-100' : ''} ${camEnabled && camState !== 'denied' ? 'opacity-100' : 'opacity-0'}`}
+            className={`w-full h-full object-cover transition-opacity duration-200 ${mirrored ? '-scale-x-100' : ''} ${camEnabled && camState === 'ok' ? 'opacity-100' : 'opacity-0'}`}
             aria-label="Camera preview"
           />
-          {(!camEnabled || camState === 'denied') && (
+          {(!camEnabled || camState === 'denied' || camState === 'missing') && (
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 text-center p-6 bg-[#0b0709]">
               <span className="w-12 h-12 rounded-2xl flex items-center justify-center border border-white/10 bg-white/5 text-[#d6c9bc]">
                 <VideoOff size={22} aria-hidden />
               </span>
               <p className="text-[13.5px] font-semibold text-[#f6efe6]">
-                {camState === 'denied' ? 'Camera access blocked' : 'Camera is off'}
+                {camState === 'missing' ? 'No camera detected' : camState === 'denied' ? 'Camera access blocked' : 'Camera is off'}
               </p>
               <p className="text-[12px] text-[#d6c9bc]/80 max-w-sm leading-relaxed">
-                {camState === 'denied'
+                {camState === 'missing' || camState === 'denied'
                   ? (mediaHint || 'You can still continue with microphone or typed answers.')
                   : 'Turn your camera back on anytime before or during the interview.'}
               </p>
-              {camState === 'denied' && (
+              {(camState === 'denied' || camState === 'missing') && (
                 <button
                   type="button"
                   onClick={() => probe()}
                   className="btn btn-secondary btn-sm mt-1"
                 >
-                  <RotateCcw size={13} aria-hidden /> Retry Camera &amp; Mic
+                  <RotateCcw size={13} aria-hidden /> {camState === 'missing' ? 'Re-check devices' : 'Retry Camera & Mic'}
                 </button>
               )}
             </div>
           )}
           <MediaControlBar
-            camEnabled={camEnabled && camState !== 'denied'}
-            micEnabled={micEnabled && micState !== 'denied'}
+            camEnabled={camEnabled && camState === 'ok'}
+            micEnabled={micEnabled && micState === 'ok'}
             mirrored={mirrored}
-            camDisabled={camState === 'denied'}
-            micDisabled={micState === 'denied'}
+            camDisabled={camState === 'denied' || camState === 'missing'}
+            micDisabled={micState === 'denied' || micState === 'missing'}
             onToggleCam={() => setCamEnabled((v) => !v)}
             onToggleMic={() => setMicEnabled((v) => !v)}
             onToggleMirror={() => setMirrored((v) => !v)}
           />
         </div>
         <div className="flex flex-wrap items-center gap-2 mt-3">
-          <span className={`badge ${camState === 'denied' ? 'badge-red' : !camEnabled ? 'badge-gray' : camState === 'ok' ? 'badge-green' : 'badge-gray'}`}>
-            {camEnabled && camState !== 'denied' ? <Video size={11} aria-hidden /> : <VideoOff size={11} aria-hidden />}
-            {camState === 'denied' ? 'Camera blocked' : !camEnabled ? 'Camera off' : camState === 'ok' ? 'Camera ready' : 'Checking camera…'}
+          <span className={`badge ${camState === 'denied' ? 'badge-red' : camState === 'missing' ? 'badge-gray' : !camEnabled ? 'badge-gray' : camState === 'ok' ? 'badge-green' : 'badge-gray'}`}>
+            {camEnabled && camState === 'ok' ? <Video size={11} aria-hidden /> : <VideoOff size={11} aria-hidden />}
+            {camState === 'missing' ? 'No camera' : camState === 'denied' ? 'Camera blocked' : !camEnabled ? 'Camera off' : camState === 'ok' ? 'Camera ready' : 'Checking camera…'}
           </span>
-          <span className={`badge ${micState === 'denied' ? 'badge-red' : !micEnabled ? 'badge-amber' : micState === 'ok' ? 'badge-green' : 'badge-gray'}`}>
-            {micEnabled && micState !== 'denied' ? <Mic size={11} aria-hidden /> : <MicOff size={11} aria-hidden />}
-            {micState === 'denied' ? 'Microphone blocked' : !micEnabled ? 'Microphone muted' : micState === 'ok' ? 'Microphone ready' : 'Checking mic…'}
+          <span className={`badge ${micState === 'denied' ? 'badge-red' : micState === 'missing' ? 'badge-gray' : !micEnabled ? 'badge-amber' : micState === 'ok' ? 'badge-green' : 'badge-gray'}`}>
+            {micEnabled && micState === 'ok' ? <Mic size={11} aria-hidden /> : <MicOff size={11} aria-hidden />}
+            {micState === 'missing' ? 'No microphone' : micState === 'denied' ? 'Microphone blocked' : !micEnabled ? 'Microphone muted' : micState === 'ok' ? 'Microphone ready' : 'Checking mic…'}
           </span>
-          {(camState === 'denied' || micState === 'denied') && (
+          {(camState === 'denied' || micState === 'denied' || camState === 'missing' || micState === 'missing') && (
             <button
               type="button"
               onClick={() => probe()}
