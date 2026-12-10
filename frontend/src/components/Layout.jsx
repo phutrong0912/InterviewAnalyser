@@ -1,16 +1,19 @@
 import { NavLink, Outlet, useLocation, Link } from 'react-router-dom'
 import { Home, Upload, History, TrendingUp, Settings, Sun, Moon, Menu, X, Sparkles, MessagesSquare, Mic } from 'lucide-react'
 import { useTheme } from '../App'
+import { useAuth } from '../account'
 import { useState, useEffect } from 'react'
 
 const NAV = [
   { to: '/', label: 'Home', icon: Home, end: true },
   { to: '/analyze', label: 'Analyze', icon: Upload },
-  { to: '/live-interview', label: 'Live Interview', icon: Mic },
-  { to: '/coach', label: 'AI Coach', icon: MessagesSquare },
+  { to: '/live-interview', label: 'Live Interview', shortLabel: 'Live', icon: Mic },
+  { to: '/coach', label: 'AI Coach', shortLabel: 'Coach', icon: MessagesSquare },
   { to: '/history', label: 'History', icon: History },
   { to: '/progress', label: 'Progress', icon: TrendingUp },
 ]
+
+const MOBILE_DOCK_NAV = NAV.slice(0, 5)
 
 function Brand({ compact }) {
   return (
@@ -40,6 +43,9 @@ function Brand({ compact }) {
 
 export default function Layout() {
   const { dark, setPreference } = useTheme()
+  const auth = useAuth()
+  const user = auth?.user
+  const userInitial = (user?.name || user?.email || 'U').trim().charAt(0).toUpperCase()
   const [open, setOpen] = useState(false)
   const location = useLocation()
 
@@ -114,6 +120,25 @@ export default function Layout() {
             >
               <ThemeIcon size={17} aria-hidden />
             </button>
+            {user && (
+              <Link
+                to="/settings"
+                className="hidden sm:inline-flex items-center gap-2 pl-1 pr-2.5 h-9 rounded-full border border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-3)] transition-colors"
+                title={`Signed in as ${user.name || user.email}`}
+                aria-label={`Account settings for ${user.name || user.email}`}
+              >
+                <span
+                  className="w-7 h-7 rounded-full flex items-center justify-center text-[11.5px] font-extrabold text-[#fff7f0]"
+                  style={{ background: 'var(--grad)' }}
+                  aria-hidden
+                >
+                  {userInitial}
+                </span>
+                <span className="hidden xl:inline text-[12px] font-semibold text-[var(--text-2)] max-w-[96px] truncate">
+                  {user.name || user.email}
+                </span>
+              </Link>
+            )}
             <button
               type="button"
               onClick={() => setOpen(true)}
@@ -129,21 +154,36 @@ export default function Layout() {
       </header>
 
       <main id="main-content" tabIndex={-1} className="relative z-10 flex-1 min-w-0 outline-none">
-        <div className="w-full max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-12 lg:pt-8 lg:pb-20">
+        <div className="w-full max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 lg:pt-8 lg:pb-20">
           <Outlet />
         </div>
       </main>
 
-      <footer className="relative z-10 border-t border-[var(--border-2)]">
+      <footer className="relative z-10 border-t border-[var(--border-2)] mb-16 lg:mb-0">
         <div className="max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 py-6 flex flex-wrap items-center justify-between gap-3">
           <p className="text-[11.5px] text-[var(--text-3)]">
-            Runs locally · Video, speech and NLP analysis on your own machine.
+            InterviewIQ · AI Video, Speech &amp; NLP Performance Intelligence
           </p>
           <p className="text-[11.5px] text-[var(--text-3)] font-semibold tracking-wide uppercase">
-            InterviewIQ
+            Red Noir Edition
           </p>
         </div>
       </footer>
+
+      {/* Mobile bottom navigation dock (5 core destinations) */}
+      <nav
+        aria-label="Mobile navigation"
+        className="bottom-nav fixed bottom-0 inset-x-0 z-40 lg:hidden px-2 pt-1.5"
+      >
+        <div className="grid grid-cols-5 gap-1 max-w-md mx-auto">
+          {MOBILE_DOCK_NAV.map(({ to, label, shortLabel, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end} className="bottom-nav-link">
+              <Icon size={18} strokeWidth={2} aria-hidden />
+              <span className="truncate max-w-full px-1">{shortLabel || label}</span>
+            </NavLink>
+          ))}
+        </div>
+      </nav>
 
       {/* Slide-in menu — small & tablet screens */}
       <div

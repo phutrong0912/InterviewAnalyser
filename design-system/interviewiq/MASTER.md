@@ -1,233 +1,83 @@
-# Design System Master File
+# Design System Master File — InterviewIQ (Red Noir)
 
-> **LOGIC:** When building a specific page, first check `design-system/pages/[page-name].md`.
+> **LOGIC:** When building a specific page, first check `design-system/interviewiq/pages/[page-name].md`.
 > If that file exists, its rules **override** this Master file.
 > If not, strictly follow the rules below.
 
 ---
 
-**Project:** InterviewIQ
-**Generated:** 2026-12-04 09:52:57
-**Category:** Smart Home/IoT Dashboard
-**Design Dials:** Motion 4/10 (Standard) | Density 6/10 (Standard)
+**Project:** InterviewIQ  
+**Category:** AI Interview Coaching & Performance Analytics SaaS  
+**Theme:** Red Noir (Dark-first with Warm Cream Light Mode; preference stored in `localStorage` under `iq-theme-v2`)  
+**Design Dials (ui-ux-pro-max):** Motion 4/10 (Standard) | Density 6/10 (Standard)
 
 ---
 
 ## Global Rules
 
-### Color Palette
+### Color Palette (Dark — Default)
 
-| Role | Hex | CSS Variable |
-|------|-----|--------------|
-| Primary | `#1E293B` | `--color-primary` |
-| On Primary | `#FFFFFF` | `--color-on-primary` |
-| Secondary | `#334155` | `--color-secondary` |
-| On Secondary | `#FFFFFF` | `--color-on-secondary` |
-| Accent/CTA | `#22C55E` | `--color-accent` |
-| On Accent/CTA | `#0F172A` | `--color-on-accent` |
-| Background | `#0F172A` | `--color-background` |
-| Foreground | `#F8FAFC` | `--color-foreground` |
-| Card | `#1B2336` | `--color-card` |
-| Card Foreground | `#F8FAFC` | `--color-card-foreground` |
-| Muted | `#272F42` | `--color-muted` |
-| Muted Foreground | `#94A3B8` | `--color-muted-foreground` |
-| Border | `#475569` | `--color-border` |
-| Destructive | `#EF4444` | `--color-destructive` |
-| On Destructive | `#000000` | `--color-on-destructive` |
-| Ring | `#FFFFFF` | `--color-ring` |
+| Role | Hex / Value | CSS Variable |
+|------|-------------|--------------|
+| Canvas Background | `#070506` | `--bg` |
+| Surface | `#100A0C` | `--surface` |
+| Elevated Surface | `#160E11` / `#1F1418` | `--surface-2` / `--surface-3` |
+| Primary Brand Accent | `#C2144F` | `--accent` |
+| Deep Brand | `#810B38` | `--accent-deep` |
+| Accent Strong (Hover) | `#E0185C` | `--accent-strong` |
+| Warm Beige Accent | `#DCC3AA` | `--accent-2` |
+| Primary Text | `#F6EFE6` | `--text` |
+| Secondary Text | `#DED2C5` | `--text-2` |
+| Muted Text (WCAG AA) | `rgba(246, 239, 230, 0.72)` | `--text-3` |
+| Border / Strong | `rgba(255, 255, 255, 0.09)` / `0.16` | `--border` / `--border-strong` |
+| Success | `#4BBD79` | `--success` |
+| Warning | `#E2A552` | `--warn` |
+| Error / Destructive | `#EF6A5F` | `--error` |
 
-**Color Notes:** Dark tech + status green
+### Color Palette (Light — `.light`)
+
+| Role | Hex / Value | CSS Variable |
+|------|-------------|--------------|
+| Canvas Background | `#F4E9DC` | `--bg` |
+| Surface | `#FDF8F1` | `--surface` |
+| Primary Brand Accent | `#810B38` | `--accent` |
+| Primary Text | `#3A0F18` | `--text` |
+| Secondary Text | `#5D232C` | `--text-2` |
+| Muted Text (WCAG AA) | `rgba(58, 15, 24, 0.76)` | `--text-3` |
 
 ### Typography
 
-- **Heading Font:** Fira Code
-- **Body Font:** Fira Sans
-- **Mood:** dashboard, data, analytics, code, technical, precise
-- **Google Fonts:** [Fira Code + Fira Sans](https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap)
+- **Display / Heading Font:** `Manrope` (`--font-display`, weights 700–800, tight tracking `-0.02em` to `-0.035em`, `text-wrap: balance`)
+- **Body Font:** `Inter`, system-ui, sans-serif (base `14px`, line-height `1.55`)
+- **Numeric Data:** Always apply `tabular-nums` on KPI counters, scores, timers, and table metrics.
 
-**CSS Import:**
-```css
-@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap');
-```
+### Layout & Navigation Patterns (`ui-ux-pro-max`)
 
-### Spacing Variables
-
-*Density: 6/10 — Standard*
-
-| Token | Value | Usage |
-|-------|-------|-------|
-| `--space-xs` | `4px` / `0.25rem` | Tight gaps |
-| `--space-sm` | `8px` / `0.5rem` | Icon gaps, inline spacing |
-| `--space-md` | `16px` / `1rem` | Standard padding |
-| `--space-lg` | `24px` / `1.5rem` | Section padding |
-| `--space-xl` | `32px` / `2rem` | Large gaps |
-| `--space-2xl` | `48px` / `3rem` | Section margins |
-| `--space-3xl` | `64px` / `4rem` | Hero padding |
-
-### Shadow Depths
-
-| Level | Value | Usage |
-|-------|-------|-------|
-| `--shadow-sm` | `0 1px 2px rgba(0,0,0,0.05)` | Subtle lift |
-| `--shadow-md` | `0 4px 6px rgba(0,0,0,0.1)` | Cards, buttons |
-| `--shadow-lg` | `0 10px 15px rgba(0,0,0,0.1)` | Modals, dropdowns |
-| `--shadow-xl` | `0 20px 25px rgba(0,0,0,0.15)` | Hero images, featured cards |
-
----
-
-## Component Specs
-
-### Buttons
-
-```css
-/* Primary Button */
-.btn-primary {
-  background: #22C55E;
-  color: #0F172A;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 200ms ease;
-  cursor: pointer;
-}
-
-.btn-primary:hover {
-  opacity: 0.9;
-  transform: translateY(-1px);
-}
-
-/* Secondary Button */
-.btn-secondary {
-  background: transparent;
-  color: #F8FAFC;
-  border: 2px solid #1E293B;
-  padding: 12px 24px;
-  border-radius: 8px;
-  font-weight: 600;
-  transition: all 200ms ease;
-  cursor: pointer;
-}
-```
-
-### Cards
-
-```css
-.card {
-  background: #0F172A;
-  border-radius: 12px;
-  padding: 24px;
-  box-shadow: var(--shadow-md);
-  transition: all 200ms ease;
-  cursor: pointer;
-}
-
-.card:hover {
-  box-shadow: var(--shadow-lg);
-  transform: translateY(-2px);
-}
-```
-
-### Inputs
-
-```css
-.input {
-  padding: 12px 16px;
-  border: 1px solid #E2E8F0;
-  border-radius: 8px;
-  font-size: 16px;
-  transition: border-color 200ms ease;
-}
-
-.input:focus {
-  border-color: #1E293B;
-  outline: none;
-  box-shadow: 0 0 0 3px #1E293B20;
-}
-```
-
-### Modals
-
-```css
-.modal-overlay {
-  background: rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(4px);
-}
-
-.modal {
-  background: white;
-  border-radius: 16px;
-  padding: 32px;
-  box-shadow: var(--shadow-xl);
-  max-width: 500px;
-  width: 90%;
-}
-```
-
----
-
-## Style Guidelines
-
-**Style:** Glassmorphism
-
-**Keywords:** Frosted glass, transparent, blurred background, layered, vibrant background, light source, depth, multi-layer
-
-**Best For:** Modern SaaS, financial dashboards, high-end corporate, lifestyle apps, modal overlays, navigation
-
-**Key Effects:** Backdrop blur (10-20px), subtle border (1px solid rgba white 0.2), light reflection, Z-depth
-
-### Page Pattern
-
-**Pattern Name:** Real-Time / Operations Landing
-
-- **Conversion Strategy:** Offer a demo or sandbox and show trust signals. Label telemetry as live only when backed by a current source, with update time and stale state. Provide pause/hide or update-frequency controls for tickers and previews, stop offscreen/hidden work, support keyboard controls, and render a static final snapshot under reduced motion.
-- **CTA Placement:** Primary CTA in nav + After metrics
-- **Section Order:** Hero (product + live preview or status) > Key metrics/indicators > How it works > CTA (Start trial / Contact)
-
----
-
-## Motion
-
-**Stagger List** (Standard) — Trigger: load or scroll | Duration: 300-450ms | Easing: `back.out(1.4)`
-
-```js
-gsap.from('.grid-item', { opacity: 0, scale: 0.92, y: 16, duration: 0.4, stagger: { each: 0.06, from: 'start', grid: 'auto' }, ease: 'back.out(1.4)' });
-```
-
-**Framework notes:** grid: 'auto' lets GSAP infer rows/columns from a CSS grid layout for a natural wave stagger; Use matchMedia('(prefers-reduced-motion: reduce)') to skip non-essential motion and render the final state immediately
-
-- ✅ Combine with from: 'center' for a bento-grid layout to draw the eye inward first
-- ❌ Don't use back.out on dense data tables; the overshoot reads as sloppy on informational UI
-- ⚡ Group DOM writes; avoid interleaving layout reads (getBoundingClientRect) between staggered tweens
+- **Desktop Top Navigation**: Floating glassmorphic `.nav-pill` (`backdrop-filter: blur(18px)`), inline primary routes, signed-in user avatar pill, Settings, Theme toggle, and primary CTA (`New Analysis`).
+- **Mobile Navigation**: Fixed glassmorphic `.bottom-nav` dock (`≤ 5` core destinations: Home, Analyze, Live, Coach, History) with `min-height: 48px` touch targets and `safe-area-inset-bottom` padding, plus slide-in drawer for secondary actions.
+- **Auth Shell**: Split editorial layout on desktop (`LoginPage.jsx`) with Red Noir atmosphere, value highlights, accessible password visibility toggle, and inline alert states.
+- **Dashboard (`HomePage.jsx`)**: Unified KPI overview + recent activity table combining both Video Analyses and Live Interview sessions, paired with a gradient `AreaChart` trend.
 
 ---
 
 ## Anti-Patterns (Do NOT Use)
 
-- ❌ Slow updates
-- ❌ No automation
-
-### Additional Forbidden Patterns
-
-- ❌ **Emojis as icons** — Use SVG icons (Heroicons, Lucide, Simple Icons)
-- ❌ **Missing cursor:pointer** — All clickable elements must have cursor:pointer
-- ❌ **Layout-shifting hovers** — Avoid scale transforms that shift layout
-- ❌ **Low contrast text** — Maintain 4.5:1 minimum contrast ratio
-- ❌ **Instant state changes** — Always use transitions (150-300ms)
-- ❌ **Invisible focus states** — Focus states must be visible for a11y
+- ❌ **Emojis as UI icons** — Always use `lucide-react` SVG icons with `aria-hidden` on decorative icons.
+- ❌ **Missing `cursor: pointer`** — Every interactive button/card/chip must declare pointer cursor.
+- ❌ **Low-contrast muted text** — Maintain WCAG AA 4.5:1 contrast in both Dark and Light modes.
+- ❌ **Layout-shifting hovers** — Use `translateY(-1px/-2px)` and shadow/border transitions (150–280ms), never scale transforms that reflow siblings.
+- ❌ **Invisible focus states** — Keep `*:focus-visible` 2px solid `--accent-strong` with `outline-offset: 2px`.
+- ❌ **Content obscured by fixed mobile nav** — Main content reserves bottom clearance (`pb-24 lg:pb-20`).
 
 ---
 
-## Pre-Delivery Checklist
+## Pre-Delivery Checklist (`ui-ux-pro-max-skill`)
 
-Before delivering any UI code, verify:
-
-- [ ] No emojis used as icons (use SVG instead)
-- [ ] All icons from consistent icon set (Heroicons/Lucide)
-- [ ] `cursor-pointer` on all clickable elements
-- [ ] Hover states with smooth transitions (150-300ms)
-- [ ] Light mode: text contrast 4.5:1 minimum
-- [ ] Focus states visible for keyboard navigation
-- [ ] `prefers-reduced-motion` respected
-- [ ] Responsive: 375px, 768px, 1024px, 1440px
-- [ ] No content hidden behind fixed navbars
-- [ ] No horizontal scroll on mobile
+- [x] Consistent `lucide-react` SVG icons (no emoji icons)
+- [x] `cursor-pointer` on all clickable elements
+- [x] Smooth transitions (150–300ms) & `prefers-reduced-motion` respected
+- [x] WCAG AA contrast on Dark & Light modes (`--text-3` upgraded to `.72` / `.76`)
+- [x] Visible `:focus-visible` keyboard focus rings & skip-to-main-content link
+- [x] Touch targets ≥ 40–48px on buttons, icon actions, drawer links, and mobile bottom dock
+- [x] Responsive across 375px, 768px, 1024px, 1440px with no horizontal overflow
+- [x] `npm run lint && npm run build` passes with 0 errors

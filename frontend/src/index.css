@@ -33,8 +33,8 @@
 
   /* Type — WCAG AA compliant contrast on dark noir surfaces */
   --text: #f6efe6;
-  --text-2: #d6c9bc;
-  --text-3: rgba(246, 239, 230, .64);
+  --text-2: #ded2c5;
+  --text-3: rgba(246, 239, 230, .72);
 
   /* Brand */
   --accent: #c2144f;
@@ -97,8 +97,8 @@
   --border-strong: rgba(84, 26, 26, .28);
 
   --text: #3a0f18;
-  --text-2: #662932;
-  --text-3: rgba(58, 15, 24, .68);
+  --text-2: #5d232c;
+  --text-3: rgba(58, 15, 24, .76);
 
   --accent: #810b38;
   --accent-deep: #541a1a;
@@ -336,6 +336,7 @@
     align-items: center;
     gap: 12px;
     padding: 10px 12px;
+    min-height: 44px;
     border-radius: var(--radius-sm);
     font-size: 13.5px;
     font-weight: 600;
@@ -349,6 +350,38 @@
     box-shadow: 0 6px 20px rgba(129, 11, 56, .4), inset 0 1px 0 rgba(255, 255, 255, .16);
   }
   .light .drawer-link[aria-current="page"] { color: #fff8f0; }
+
+  /* Mobile bottom navigation dock (<= 5 primary destinations, 44px+ touch targets) */
+  .bottom-nav {
+    background: rgba(12, 8, 10, .88);
+    backdrop-filter: blur(20px) saturate(150%);
+    -webkit-backdrop-filter: blur(20px) saturate(150%);
+    border-top: 1px solid var(--border);
+    box-shadow: 0 -10px 32px rgba(0, 0, 0, .45);
+    padding-bottom: max(0.35rem, env(safe-area-inset-bottom));
+  }
+  .light .bottom-nav {
+    background: rgba(253, 248, 241, .92);
+    box-shadow: 0 -8px 28px rgba(84, 26, 26, .1);
+  }
+  .bottom-nav-link {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    min-height: 48px;
+    border-radius: 12px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--text-3);
+    transition: color .18s ease, background-color .18s ease;
+  }
+  .bottom-nav-link:hover { color: var(--text); }
+  .bottom-nav-link[aria-current="page"] {
+    color: var(--accent);
+    background: var(--accent-bg);
+  }
 
   /* Buttons */
   .btn {
