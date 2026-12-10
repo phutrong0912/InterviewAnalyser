@@ -69,8 +69,9 @@ export default function HomePage() {
   }, [])
 
   // Unify completed Video Analyses + Live Sessions for KPIs & trend
+  // Note: /api/live-interviews already returns completed sessions (no `status` field in payload).
   const completedVideos = interviews.filter((i) => i.status === 'completed' && i.overall_score != null)
-  const completedLive = liveSessions.filter((s) => s.status === 'completed' && s.overall_score != null)
+  const completedLive = liveSessions.filter((s) => (s.status || 'completed') === 'completed' && s.overall_score != null)
 
   const unifiedCompleted = [
     ...completedVideos.map((i) => ({
@@ -140,7 +141,7 @@ export default function HomePage() {
       role: (s.categories || [])[0] || `${s.total_questions || 1}Q Interview`,
       created_at: s.created_at,
       score: s.overall_score,
-      status: s.status,
+      status: s.status || 'completed',
     })),
   ]
     .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
