@@ -1,6 +1,6 @@
 import useDialogFocus from '../useDialogFocus'
 import { useLocation } from 'react-router-dom'
-import { preferredLanguage } from '../language'
+import { useLanguage } from '../language'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   MessagesSquare, Send, Plus, Mic, MicOff, Square, Volume2, VolumeX,
@@ -129,7 +129,7 @@ const VI_STARTERS = [
 ].map((text, index) => ({ icon: STARTERS[index].icon, text }))
 
 export default function CoachPage() {
-  const language = preferredLanguage()
+  const { language, t } = useLanguage()
   const { state } = useLocation()
   const practiceDraft = typeof state?.practiceDraft === 'string' ? state.practiceDraft : ''
   const [source, setSource] = useState(() => {
@@ -419,24 +419,24 @@ export default function CoachPage() {
                 AI Coach
               </h1>
               <p className="text-[11px] text-[var(--text-3)] leading-tight">
-                {sending ? 'typing…' : practiceActive ? 'practice in progress — answer whenever ready' : 'your personal interview mentor'}
+                {sending ? t('typing…', 'đang trả lời…') : practiceActive ? t('practice in progress — answer whenever ready', 'đang luyện tập — trả lời bất cứ lúc nào') : t('your personal interview mentor', 'cố vấn phỏng vấn cá nhân của bạn')}
               </p>
             </div>
             <button
               onClick={() => setSpeakReplies((v) => !v)}
               className={`p-2 rounded-full transition-colors ${speakReplies ? 'text-[var(--accent)] bg-[var(--accent-bg)]' : 'text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--accent-bg-2)]'}`}
-              title={speakReplies ? 'Voice replies on' : 'Read replies aloud'}
-              aria-label="Toggle voice replies"
+              title={speakReplies ? t('Voice replies on', 'Đang bật đọc phản hồi') : t('Read replies aloud', 'Đọc to phản hồi')}
+              aria-label={t('Toggle voice replies', 'Bật/tắt đọc phản hồi')}
             >
               {speakReplies ? <Volume2 size={16} /> : <VolumeX size={16} />}
             </button>
             <button onClick={() => setAttachOpen(true)}
-              className="btn btn-ghost btn-sm" aria-label="Attach analysis"
-              title="Discuss one of your completed analyses">
-              <Link2 size={14} /> <span className="hidden sm:inline">Attach analysis</span>
+              className="btn btn-ghost btn-sm" aria-label={t('Attach analysis', 'Đính kèm báo cáo')}
+              title={t('Discuss one of your completed analyses', 'Thảo luận về một báo cáo đã hoàn thành')}>
+              <Link2 size={14} /> <span className="hidden sm:inline">{t('Attach analysis', 'Đính kèm báo cáo')}</span>
             </button>
-            <button onClick={newChat} className="btn btn-secondary btn-sm" title="Start a new conversation">
-              <Plus size={14} /> <span className="hidden sm:inline">New</span>
+            <button onClick={newChat} className="btn btn-secondary btn-sm" title={t('Start a new conversation', 'Bắt đầu cuộc trò chuyện mới')}>
+              <Plus size={14} /> <span className="hidden sm:inline">{t('New', 'Mới')}</span>
             </button>
             <button onClick={() => setSidebarOpen(true)} className="lg:hidden p-2 rounded-full text-[var(--text-2)]" aria-label="Conversations">
               <PanelLeftClose size={17} style={{ transform: 'scaleX(-1)' }} />
@@ -464,11 +464,13 @@ export default function CoachPage() {
                   </span>
                 </div>
                 <h2 className="text-[20px] font-extrabold text-[var(--text)] tracking-tight" style={{ fontFamily: 'var(--font-display)' }}>
-                  Talk to your coach<span className="text-[var(--accent)]">.</span>
+                  {t('Talk to your coach', 'Trò chuyện với Cố vấn AI')}<span className="text-[var(--accent)]">.</span>
                 </h2>
                 <p className="text-[13px] text-[var(--text-2)] mt-2 max-w-md leading-relaxed">
-                  Vent about a rough interview, ask how to answer anything, practice questions together,
-                  or run a full mock — just say what's on your mind, the way you'd say it to a mentor.
+                  {t(
+                    "Vent about a rough interview, ask how to answer anything, practice questions together, or run a full mock — just say what's on your mind, the way you'd say it to a mentor.",
+                    'Chia sẻ về buổi phỏng vấn vừa qua, hỏi cách trả lời câu hỏi khó, luyện tập cùng nhau hoặc mô phỏng trọn buổi — cứ trò chuyện tự nhiên như với một mentor.',
+                  )}
                 </p>
                 <div className="mt-6 grid sm:grid-cols-2 gap-2 max-w-xl w-full">
                   {(language === 'vi-VN' ? VI_STARTERS : STARTERS).map(({ icon: Icon, text }) => (

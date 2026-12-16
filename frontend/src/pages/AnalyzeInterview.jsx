@@ -6,6 +6,7 @@ import {
   Mic, Eye, AlertCircle, ChevronRight, ClipboardList,
 } from 'lucide-react'
 import api, { uploadInterview, analyzeInterview, getInterviews } from '../api'
+import { useLanguage } from '../language'
 import UploadPanel from '../components/UploadPanel'
 import { takePendingFile } from '../uploadStore'
 import { timeAgo, scoreTone } from '../utils'
@@ -37,6 +38,7 @@ const PIPELINE = [
 ]
 
 export default function AnalyzeInterview() {
+  const { t } = useLanguage()
   const navigate = useNavigate()
   const [file, setFile] = useState(null)
   const [meta, setMeta] = useState(() => {
@@ -196,18 +198,18 @@ export default function AnalyzeInterview() {
       {/* Page purpose */}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="kicker mb-2">New Analysis</p>
+          <p className="kicker mb-2">{t('New Analysis', 'Phân tích mới')}</p>
           <h1 className="display text-[28px] sm:text-[34px] text-[var(--text)]">
-            Analyze an interview<span className="text-[var(--accent)]">.</span>
+            {t('Analyze an interview', 'Phân tích buổi phỏng vấn')}<span className="text-[var(--accent)]">.</span>
           </h1>
           <p className="text-[13.5px] text-[var(--text-2)] mt-2 max-w-xl">
-            Upload a recorded mock interview and add context so the analysis can judge relevance and structure properly.
+            {t('Upload a recorded mock interview and add context so the analysis can judge relevance and structure properly.', 'Tải lên video phỏng vấn thử và thêm bối cảnh để hệ thống đánh giá sát nội dung và cấu trúc trả lời.')}
           </p>
         </div>
-        <span className="badge badge-gray">MP4 · MOV · WebM · up to 500 MB</span>
+        <span className="badge badge-gray">{t('MP4 · MOV · WebM · up to 500 MB', 'MP4 · MOV · WebM · tối đa 500 MB')}</span>
       </header>
 
-      <LeaveGuard when={!!file} message="Leaving clears your selected file and interview details."/>
+      <LeaveGuard when={!!file} message={t('Leaving clears your selected file and interview details.', 'Rời trang sẽ xóa tệp đã chọn và thông tin phỏng vấn.')}/>
       {error && (
         <div
           role="alert"
@@ -216,10 +218,10 @@ export default function AnalyzeInterview() {
         >
           <AlertCircle size={16} className="mt-0.5 shrink-0" />
           <div className="flex-1">
-            <p className="font-bold">Analysis could not be completed</p>
+            <p className="font-bold">{t('Analysis could not be completed', 'Không thể hoàn tất phân tích')}</p>
             <p className="mt-0.5 opacity-90">{error}</p>
           </div>
-          <button className="btn btn-secondary btn-sm shrink-0" onClick={() => setPhase('setup')}>Back</button>
+          <button className="btn btn-secondary btn-sm shrink-0" onClick={() => setPhase('setup')}>{t('Back', 'Quay lại')}</button>
         </div>
       )}
 
@@ -230,26 +232,26 @@ export default function AnalyzeInterview() {
             <div className="flex items-start justify-between gap-4 mb-5">
               <div>
                 <h2 className="text-[17px] font-bold text-[var(--text)] tracking-tight">
-                  {file ? 'Video Preview' : 'Upload Workspace'}
+                  {file ? t('Video Preview', 'Xem trước video') : t('Upload Workspace', 'Tải video lên')}
                 </h2>
                 <p className="text-[12.5px] text-[var(--text-3)] mt-1">
-                  {file ? 'Review your recording before starting the analysis.' : 'Drop in the recording you want analyzed.'}
+                  {file ? t('Review your recording before starting the analysis.', 'Kiểm tra lại video trước khi bắt đầu phân tích.') : t('Drop in the recording you want analyzed.', 'Kéo thả video phỏng vấn bạn muốn phân tích.')}
                 </p>
               </div>
               {file && (
-                <button onClick={replace} className="btn btn-secondary btn-sm shrink-0">Replace Video</button>
+                <button onClick={replace} className="btn btn-secondary btn-sm shrink-0">{t('Replace Video', 'Đổi video')}</button>
               )}
             </div>
 
-            <p className="mb-3">Spoken language · Automatically detected by Whisper · Up to 500 MB</p>
+            <p className="mb-3">{t('Spoken language · Automatically detected by Whisper · Up to 500 MB', 'Ngôn ngữ nói · Tự động nhận diện bằng Whisper · Tối đa 500 MB')}</p>
             <UploadPanel file={file} onFile={setFile} onClear={replace} />
 
           </div>
 
           {/* Analysis scope */}
           <div className="panel p-5">
-            <h2 className="text-[14px] font-bold text-[var(--text)] mb-1">What gets analyzed</h2>
-            <p className="text-[12px] text-[var(--text-3)] mb-4">Every dimension below is measured from your recording and transcript.</p>
+            <h2 className="text-[14px] font-bold text-[var(--text)] mb-1">{t('What gets analyzed', 'Các tiêu chí được phân tích')}</h2>
+            <p className="text-[12px] text-[var(--text-3)] mb-4">{t('Every dimension below is measured from your recording and transcript.', 'Mọi chỉ số dưới đây đều được đo từ video và bản ghi lời thoại của bạn.')}</p>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
               {SCOPE.map((s) => (
                 <div key={s.label} className="flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-[12.5px] font-medium text-[var(--text-2)] border border-[var(--border-2)] bg-[var(--surface-2)]">
@@ -265,28 +267,28 @@ export default function AnalyzeInterview() {
         <div className="lg:col-span-2 space-y-5 lg:sticky lg:top-24">
           <div className="panel p-5">
             <h2 className="text-[15px] font-bold text-[var(--text)] flex items-center gap-2 mb-1">
-              <Microscope size={16} className="text-[var(--accent)]" /> Interview Configuration
+              <Microscope size={16} className="text-[var(--accent)]" /> {t('Interview Configuration', 'Cấu hình phỏng vấn')}
             </h2>
-            <p className="text-[12.5px] text-[var(--text-3)] mb-5">Context helps the analysis evaluate relevance and structure.</p>
+            <p className="text-[12.5px] text-[var(--text-3)] mb-5">{t('Context helps the analysis evaluate relevance and structure.', 'Bối cảnh giúp hệ thống đánh giá độ phù hợp và cấu trúc câu trả lời.')}</p>
 
-            {uploaded && <p>Retry uses the saved configuration. Replace the video to change it.</p>}
+            {uploaded && <p>{t('Retry uses the saved configuration. Replace the video to change it.', 'Thử lại sẽ dùng cấu hình đã lưu. Đổi video nếu muốn thay đổi.')}</p>}
             <fieldset disabled={!!uploaded} className="space-y-4">
               <div>
-                <label className="field-label" htmlFor="it-type">Interview Type</label>
+                <label className="field-label" htmlFor="it-type">{t('Interview Type', 'Loại phỏng vấn')}</label>
                 <select id="it-type" value={meta.interview_type} onChange={(e) => setMeta({ ...meta, interview_type: e.target.value })}>
-                  {TYPES.map((t) => <option key={t}>{t}</option>)}
+                  {TYPES.map((typeOpt) => <option key={typeOpt}>{typeOpt}</option>)}
                 </select>
               </div>
               <div>
-                <label className="field-label" htmlFor="it-role">Target Role</label>
+                <label className="field-label" htmlFor="it-role">{t('Target Role', 'Vị trí ứng tuyển')}</label>
                 <select id="it-role" value={ROLES.includes(meta.target_role) ? meta.target_role : 'Other'} onChange={(e) => setMeta({ ...meta, target_role: e.target.value === 'Other' ? '' : e.target.value })}>
                   {ROLES.map((r) => <option key={r}>{r}</option>)}
-                  <option value="">Custom…</option>
+                  <option value="">{t('Custom…', 'Tùy chỉnh…')}</option>
                 </select>
                 {!ROLES.includes(meta.target_role) && (
                   <input
                     type="text"
-                    placeholder="Enter target role (e.g. DevOps Engineer)"
+                    placeholder={t('Enter target role (e.g. DevOps Engineer)', 'Nhập vị trí mục tiêu (vd: DevOps Engineer)')}
                     value={meta.target_role}
                     onChange={(e) => setMeta({ ...meta, target_role: e.target.value })}
                     className="mt-2"
@@ -294,18 +296,18 @@ export default function AnalyzeInterview() {
                 )}
               </div>
               <div>
-                <label className="field-label" htmlFor="it-level">Experience Level</label>
+                <label className="field-label" htmlFor="it-level">{t('Experience Level', 'Cấp độ kinh nghiệm')}</label>
                 <select id="it-level" value={meta.experience_level} onChange={(e) => setMeta({ ...meta, experience_level: e.target.value })}>
                   {LEVELS.map((l) => <option key={l}>{l}</option>)}
                 </select>
               </div>
               <div>
                 <label className="field-label" htmlFor="it-jd">
-                  Job Description <span className="normal-case tracking-normal text-[var(--text-3)] font-medium">(optional)</span>
+                  {t('Job Description', 'Mô tả công việc (JD)')} <span className="normal-case tracking-normal text-[var(--text-3)] font-medium">{t('(optional)', '(không bắt buộc)')}</span>
                 </label>
                 <textarea
                   id="it-jd"
-                  placeholder="Paste the job description — relevant skills in your answers will be detected."
+                  placeholder={t('Paste the job description — relevant skills in your answers will be detected.', 'Dán mô tả công việc — các kỹ năng liên quan trong câu trả lời sẽ được nhận diện.')}
                   value={meta.job_description}
                   onChange={(e) => setMeta({ ...meta, job_description: e.target.value })}
                   rows={3}
@@ -314,10 +316,10 @@ export default function AnalyzeInterview() {
             </fieldset>
 
             <button className="btn btn-primary btn-lg w-full justify-center mt-6" disabled={!canStart} onClick={startAnalysis}>
-              Start Analysis <ArrowRight size={17} />
+              {t('Start Analysis', 'Bắt đầu phân tích')} <ArrowRight size={17} />
             </button>
             {!file && (
-              <p className="text-center text-[12px] text-[var(--text-3)] mt-3">Upload a video to enable analysis</p>
+              <p className="text-center text-[12px] text-[var(--text-3)] mt-3">{t('Upload a video to enable analysis', 'Tải video lên để bắt đầu phân tích')}</p>
             )}
           </div>
         </div>

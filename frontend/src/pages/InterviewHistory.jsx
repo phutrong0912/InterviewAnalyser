@@ -1,6 +1,7 @@
 import useDialogFocus from '../useDialogFocus'
 import PracticeFocus from '../components/live/PracticeFocus'
 import SourceStatus from '../components/SourceStatus'
+import { useLanguage } from '../language'
 import { useSessions } from '../useSessions'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
@@ -235,6 +236,7 @@ function LiveReportModal({ report, loading, onClose }) {
 /* --------------------------------- Page ---------------------------------- */
 
 export default function InterviewHistory() {
+  const { t } = useLanguage()
   const toast = useToast()
   const liveId = Number(new URLSearchParams(location.search).get('live'))
   const [tab, setTab] = useState(liveId > 0 ? 'live' : 'video')
@@ -332,32 +334,35 @@ export default function InterviewHistory() {
     <div className="space-y-6 anim-fade-up">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="kicker mb-2">Archive</p>
+          <p className="kicker mb-2">{t('Archive', 'Lưu trữ')}</p>
           <h1 className="display text-[28px] sm:text-[34px] text-[var(--text)]">
-            Interview History<span className="text-[var(--accent)]">.</span>
+            {t('Interview History', 'Lịch sử phỏng vấn')}<span className="text-[var(--accent)]">.</span>
           </h1>
           <p className="text-[13.5px] text-[var(--text-2)] mt-2">
-            {sources.video.error || sources.live.error || sources.live.loading || sources.video.loading ? 'Session counts unavailable' : rows.length || sources.live.rows.length
-              ? `${rows.length} video ${rows.length === 1 ? 'analysis' : 'analyses'} (${completed} completed) · ${sources.live.rows.length} live ${sources.live.rows.length === 1 ? 'session' : 'sessions'}`
-              : 'Track every video analysis and live mock interview'}
+            {sources.video.error || sources.live.error || sources.live.loading || sources.video.loading ? t('Session counts unavailable', 'Chưa tải được số lượng phiên') : rows.length || sources.live.rows.length
+              ? t(
+                `${rows.length} video ${rows.length === 1 ? 'analysis' : 'analyses'} (${completed} completed) · ${sources.live.rows.length} live ${sources.live.rows.length === 1 ? 'session' : 'sessions'}`,
+                `${rows.length} phân tích video (${completed} hoàn thành) · ${sources.live.rows.length} phiên trực tiếp`,
+              )
+              : t('Track every video analysis and live mock interview', 'Theo dõi mọi bản phân tích video và buổi phỏng vấn trực tiếp')}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {tab === 'video' && compareIds.length === 2 && (
             <button type="button" onClick={() => setCompareOpen(true)} className="btn btn-secondary">
-              <GitCompareArrows size={15} aria-hidden /> Compare (2)
+              <GitCompareArrows size={15} aria-hidden /> {t('Compare (2)', 'So sánh (2)')}
             </button>
           )}
           <Link to={tab === 'live' ? '/live-interview' : '/analyze'} className="btn btn-primary">
-            {tab === 'live' ? 'New Live Interview' : 'New Analysis'} <ArrowRight size={15} aria-hidden />
+            {tab === 'live' ? t('New Live Interview', 'Phỏng vấn mới') : t('New Analysis', 'Phân tích mới')} <ArrowRight size={15} aria-hidden />
           </Link>
         </div>
       </header>
 
       <SourceStatus sources={sources}/>
-      <label className="flex flex-wrap items-center gap-3">Session date
+      <label className="flex flex-wrap items-center gap-3">{t('Session date', 'Ngày thực hiện')}
         <input type="date" className="max-w-full" value={date} onChange={e => setDate(e.target.value)}/>
-        {date && <button className="btn btn-secondary" onClick={() => setDate('')}>All dates</button>}
+        {date && <button className="btn btn-secondary" onClick={() => setDate('')}>{t('All dates', 'Tất cả ngày')}</button>}
       </label>
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex max-sm:flex-col rounded-[12px] border border-[var(--border)] bg-[var(--surface-2)] p-1 gap-1" role="tablist">
@@ -371,7 +376,7 @@ export default function InterviewHistory() {
             }`}
             style={tab === 'video' ? { background: 'var(--grad)', boxShadow: '0 4px 14px rgba(129,11,56,.35)' } : undefined}
           >
-            <Video size={14} aria-hidden /> Video Analyses
+            <Video size={14} aria-hidden /> {t('Video Analyses', 'Phân tích Video')}
             <span className="text-[11px] opacity-80 tabular-nums">({sources.video.error || sources.video.loading ? '—' : rows.length})</span>
           </button>
           <button
@@ -384,7 +389,7 @@ export default function InterviewHistory() {
             }`}
             style={tab === 'live' ? { background: 'var(--grad)', boxShadow: '0 4px 14px rgba(129,11,56,.35)' } : undefined}
           >
-            <Mic size={14} aria-hidden /> Live Sessions
+            <Mic size={14} aria-hidden /> {t('Live Sessions', 'Phiên trực tiếp')}
             <span className="text-[11px] opacity-80 tabular-nums">({sources.live.error || sources.live.loading ? '—' : sources.live.rows.length})</span>
           </button>
         </div>

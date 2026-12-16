@@ -310,7 +310,7 @@
     white-space: nowrap;
   }
   @media (min-width: 1280px) {
-    .nav-link { gap: 7px; padding: 7px 14px; }
+    .nav-link { gap: 6px; padding: 7px 11px; }
   }
   .nav-link:hover { color: var(--text); background: var(--accent-bg-2); }
   .nav-link[aria-current="page"] {

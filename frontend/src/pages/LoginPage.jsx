@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import { Link, Navigate, useLocation } from 'react-router-dom'
 import {
-  Sparkles, Eye, EyeOff, AlertCircle, ArrowRight,
+  Eye, EyeOff, AlertCircle, ArrowRight,
   Mic, Video, MessagesSquare, Sun, Moon, ShieldCheck,
 } from 'lucide-react'
 import { accountError, useAuth } from '../account'
 import { useTheme } from '../theme'
+import { useLanguage } from '../language'
 import api from '../api'
 
 const HIGHLIGHTS = [
@@ -17,6 +18,7 @@ const HIGHLIGHTS = [
 export default function LoginPage({ register = false }) {
   const { user, setUser } = useAuth()
   const { dark, setPreference } = useTheme()
+  const { t } = useLanguage()
   const { state } = useLocation()
   const [busy, setBusy] = useState(false)
   const [showPwd, setShowPwd] = useState(false)
@@ -58,16 +60,12 @@ export default function LoginPage({ register = false }) {
       {/* Top utility bar */}
       <header className="relative z-10 w-full max-w-[1080px] mx-auto px-4 sm:px-6 pt-5 flex items-center justify-between">
         <div className="flex items-center gap-2.5">
-          <span
-            className="w-8 h-8 rounded-[10px] flex items-center justify-center shrink-0"
-            style={{
-              background: 'linear-gradient(150deg, #c2144f 0%, #810b38 60%, #541a1a 100%)',
-              boxShadow: '0 6px 18px rgba(129,11,56,.5), inset 0 1px 0 rgba(255,255,255,.28)',
-            }}
+          <img
+            src="/logo.png"
+            alt=""
             aria-hidden
-          >
-            <Sparkles size={15} className="text-[#fdf3e9]" />
-          </span>
+            className="w-8 h-8 rounded-[10px] object-cover shrink-0 ring-1 ring-white/15 shadow-[0_6px_18px_rgba(129,11,56,.35)]"
+          />
           <div>
             <span className="block text-[15px] font-extrabold tracking-tight text-[var(--text)] leading-none">
               InterviewIQ
@@ -94,10 +92,10 @@ export default function LoginPage({ register = false }) {
           {/* Left editorial pitch (desktop) */}
           <div className="hidden lg:block lg:col-span-6 space-y-6 pr-2">
             <div>
-              <p className="kicker mb-3">AI Mock Interview Studio</p>
+              <p className="kicker mb-3">{t('AI Mock Interview Studio', 'Studio Phỏng vấn Thử AI')}</p>
               <h1 className="display text-[40px] leading-[1.06] text-[var(--text)]">
-                Practice smarter<span className="text-[var(--accent)]">.</span><br />
-                Speak with clarity<span className="text-[var(--accent)]">.</span>
+                {t('Practice smarter', 'Luyện tập thông minh')}<span className="text-[var(--accent)]">.</span><br />
+                {t('Speak with clarity', 'Trình bày rõ ràng')}<span className="text-[var(--accent)]">.</span>
               </h1>
               <p className="text-[14.5px] text-[var(--text-2)] mt-4 leading-relaxed max-w-md">
                 Record mock interviews, run timed technical rounds, and track measurable progress across speech delivery and answer quality.
