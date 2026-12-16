@@ -80,7 +80,7 @@ export default function ResultsView({ report, onRestart }) {
       <div className="panel overflow-hidden">
         <div className="px-5 py-4 border-b border-[var(--border-2)]">
           <h2 className="text-[15px] font-bold text-[var(--text)]">Question-by-question</h2>
-          <p className="text-[12px] text-[var(--text-3)] mt-0.5">Your answer vs the dataset reference</p>
+          <p className="text-[12px] text-[var(--text-3)] mt-0.5">Your answer and the scoring reference</p>
         </div>
         <div className="divide-y" style={{ borderColor: 'var(--border-2)' }}>
           {report.results.map((r, i) => (

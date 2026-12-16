@@ -1,3 +1,4 @@
+import { Link, useSearchParams } from 'react-router-dom'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Mic, MicOff, Video, VideoOff, Play, ArrowRight, Timer, Keyboard,
@@ -231,12 +232,15 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
         <span className="glow-burgundy -top-20 -right-16 w-64 h-64 opacity-60" aria-hidden />
         <p className="kicker mb-2">Live Session</p>
         <h1 className="display text-[28px] sm:text-[36px] text-[var(--text)]">
-          Live AI Interview<span className="text-[var(--accent)]">.</span>
+          {dataset?.source === 'cv' ? 'CV-based Interview' : 'Live AI Interview'}<span className="text-[var(--accent)]">.</span>
         </h1>
         <p className="text-[13.5px] text-[var(--text-2)] mt-3 leading-relaxed max-w-md">
           Speak or type your answers. Choose the number of questions and time per answer to fit your schedule.
         </p>
 
+        <Link to="/career" className="btn btn-secondary btn-sm mt-3 max-w-full !whitespace-normal [overflow-wrap:anywhere]">
+          {dataset?.source === 'cv' ? 'CV Studio · ' + dataset.label : 'Practice with your CV'}
+        </Link>
         <div className="relative mt-6 rounded-xl overflow-hidden border bg-black aspect-video" style={{ borderColor: 'var(--border-2)' }}>
           <video
             ref={videoRef}
@@ -380,7 +384,7 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
         <h2 className="text-[15px] font-bold text-[var(--text)]">How it works</h2>
         <ol className="mt-4 space-y-3.5 flex-1">
           {[
-            'A question from the dataset appears — read it aloud or press "Read question" to hear it.',
+            dataset?.source === 'cv' ? 'Questions use detected skills and the latest job match. Follow-ups adapt to your answers.' : 'A question from the dataset appears — read it aloud or press "Read question" to hear it.',
             { text: 'Speak or type. Local transcription runs when you review your recording.', icon: Mic },
             'Review your answer, then submit it. Scoring starts after the final question.',
             'After the final question, view your scores, feedback and any saved recordings.',
@@ -435,7 +439,7 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
         </button>
         <p className="text-[11.5px] text-[var(--text-3)] mt-3 text-center">
           {count > 0 && <span className="block">Up to {Math.ceil(count * answerSeconds / 60)} min of answer time, plus review</span>}
-          {questions > 0 ? `${questions} questions available in the dataset` : dataset ? 'No questions available' : 'Loading question dataset…'}
+          {questions > 0 ? `${questions} questions available` : dataset ? 'No questions available' : 'Loading question dataset…'}
         </p>
       </div>
     </div>
@@ -717,6 +721,8 @@ function AnswerRecorded({ index, total, category, answeredCount, onNext, onEnd }
 /* --------------------------------- Page ---------------------------------- */
 
 export default function LiveInterviewPage() {
+  const [params] = useSearchParams()
+  const cvId = params.get('cv')
   const [phase, setPhase] = useState('setup') // setup | live | recorded | loading | results
   const [attempt, setAttempt] = useState(0)
   const [dataset, setDataset] = useState(null)
@@ -763,11 +769,11 @@ export default function LiveInterviewPage() {
   useEffect(() => {
     let active = true
     setDataset(null)
-    getLiveDatasetInfo(language).then((data) => { if (active) setDataset(data) }).catch(() => {
+    getLiveDatasetInfo(language, cvId).then((data) => { if (active) setDataset(data) }).catch(() => {
       if (active) setDataset({ failed: true })
     })
     return () => { active = false }
-  }, [language, attempt])
+  }, [language, attempt, cvId])
 
   const question = session?.questions?.[qIndex]
   useEffect(() => {
@@ -879,7 +885,7 @@ export default function LiveInterviewPage() {
     setStarting(true)
     setError('')
     try {
-      const s = await startLiveSession(options)
+      const s = await startLiveSession({ ...options, cvId })
       if (!mounted.current) return false
       const nextCam = !options.textOnly && options.initialCamEnabled
       const nextMic = !options.textOnly && options.initialMicEnabled
@@ -923,7 +929,7 @@ export default function LiveInterviewPage() {
       if (!mounted.current) probeStream?.getTracks().forEach(track => track.stop())
       setStarting(false)
     }
-  }, [ensureCamera, sr, stopTts])
+  }, [ensureCamera, sr, stopTts, cvId])
 
   // Records the finished answer. NO evaluation happens here — per-answer
   // All answers are evaluated together after the final question.
@@ -980,6 +986,12 @@ export default function LiveInterviewPage() {
       if (blob && !skipAudio && session.recordAudio) {
         try { await saveLiveAudio(session.session_id, question.question_id, blob) }
         catch { setError('Answer saved. Audio upload failed.') }
+      }
+      if (res?.follow_up?.question_id && typeof res.follow_up.question === 'string') {
+        setSession(prev => prev && prev.session_id === session.session_id ? {
+          ...prev, questions: prev.questions.map(q => q.question_id === res.follow_up.question_id
+            ? { ...q, question: res.follow_up.question } : q),
+        } : prev)
       }
       // Server-confirmed record count (includes this answer).
       pendingAudio.current = null
@@ -1147,7 +1159,7 @@ export default function LiveInterviewPage() {
   }, [question, language, ttsState, stopTts])
 
   if (phase === 'setup') {
-    return <>{dataset?.failed && <p role="alert">Could not load questions. <button className="btn btn-secondary" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>}<SetupScreen dataset={dataset} language={language} onLanguageChange={setLanguage} onStart={handleStart} starting={starting} error={error} /></>
+    return <>{dataset?.failed && <p role="alert">{cvId ? 'CV unavailable. Choose a saved report in CV Studio.' : 'Could not load questions.'} <button className="btn btn-secondary" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>}<SetupScreen dataset={dataset} language={language} onLanguageChange={setLanguage} onStart={handleStart} starting={starting} error={error} /></>
   }
 
   if (!session || !question) {

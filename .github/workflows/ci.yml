@@ -21,7 +21,7 @@ jobs:
       - name: Install backend test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install fastapi uvicorn sqlalchemy psycopg2-binary pydantic python-multipart numpy pandas scikit-learn joblib reportlab httpx pytest
+          pip install fastapi uvicorn sqlalchemy psycopg2-binary pydantic python-multipart numpy pandas scikit-learn joblib reportlab httpx pytest pypdf defusedxml
 
       - name: Run pytest suite
         run: pytest -v

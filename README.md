@@ -1,5 +1,26 @@
 # InterviewIQ — AI Mock Interview Performance Analyzer
 
+## CV Studio
+
+Sign in at `/career` and upload a text PDF (up to ten pages) or DOCX up to
+5 MiB, or paste 12 words to 50,000 characters. For scanned files, paste the
+text. The six equally weighted checks use rules for English and Vietnamese
+content. They estimate readability and writing quality without performing OCR,
+full grammar correction or recruiter-specific ATS simulation.
+
+Compare a version against a job description. The match score measures the
+share of recognized job skills present in the CV. When both texts state years
+of experience, the score weights skills at 80% and capped experience coverage
+at 20%. Education and additional keyword matches are shown separately.
+Use Print / PDF to export and Practice this CV for a Live interview.
+
+Startup creates the `cv_reports` table. A report belongs to its creator and
+stores a version label, derived checks, recognized terms and the latest match.
+The application does not persist source files or raw CV and JD text.
+Deleting a report leaves independent Live sessions and their grading references
+intact. CV prompts and follow-ups use templates and recognized terms.
+Normal Live speech, audio and scoring settings still apply.
+
 ## Admin dashboard
 
 Back up the persistent database and deploy the backend before the frontend.

@@ -9,6 +9,7 @@
     { "source": "/history", "destination": "/index.html" },
     { "source": "/progress", "destination": "/index.html" },
     { "source": "/interview/:id", "destination": "/index.html" },
+    { "source": "/career", "destination": "/index.html" },
     { "source": "/admin", "destination": "/index.html" },
     { "source": "/settings", "destination": "/index.html" }
   ]

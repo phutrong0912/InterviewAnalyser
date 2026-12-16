@@ -1,6 +1,6 @@
 import useDialogFocus from '../useDialogFocus'
 import { NavLink, Outlet, useLocation, Link } from 'react-router-dom'
-import { Home, Upload, History, TrendingUp, Settings, Sun, Moon, Menu, X, ShieldCheck, Sparkles, MessagesSquare, Mic } from 'lucide-react'
+import { FileText, Home, Upload, History, TrendingUp, Settings, Sun, Moon, Menu, X, ShieldCheck, Sparkles, MessagesSquare, Mic } from 'lucide-react'
 import { useTheme } from '../theme'
 import { useAuth } from '../account'
 import { Suspense, useState, useEffect } from 'react'
@@ -12,6 +12,7 @@ const NAV = [
   { to: '/coach', label: 'AI Coach', shortLabel: 'Coach', icon: MessagesSquare },
   { to: '/history', label: 'History', icon: History },
   { to: '/progress', label: 'Progress', icon: TrendingUp },
+  { to: "/career", label: "CV Studio", icon: FileText },
 ]
 
 const MOBILE_DOCK_NAV = NAV.slice(0, 5)
@@ -79,7 +80,7 @@ export default function Layout() {
           {/* Inline navigation — desktop */}
           <div className="hidden lg:flex items-center gap-0.5 xl:gap-1 mx-auto">
             {NAV.map(({ to, label, icon: Icon, end }) => (
-              <NavLink key={to} to={to} end={end} className="nav-link">
+              <NavLink key={to} to={to} end={end} className="nav-link max-xl:!px-1.5">
                 <Icon size={14.5} strokeWidth={2.1} aria-hidden />
                 {label}
               </NavLink>
@@ -90,7 +91,7 @@ export default function Layout() {
             {user?.role === "admin" && <NavLink to="/admin" title="Admin dashboard" aria-label="Admin dashboard" className="hidden lg:inline-flex nav-link !px-2"><ShieldCheck size={18} /></NavLink>}
             <Link
               to="/analyze"
-              className="hidden xl:inline-flex btn btn-primary btn-sm"
+              className="hidden 2xl:inline-flex btn btn-primary btn-sm"
             >
               New Analysis
             </Link>

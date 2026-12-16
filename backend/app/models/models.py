@@ -244,3 +244,14 @@ class CoachSession(Base):
     snapshot = Column(JSON, nullable=True)
     snapshot_source_kind = Column(String(30), nullable=True)  # video | live
     snapshot_source_id = Column(Integer, nullable=True)
+
+
+class CVReport(Base):
+    __tablename__ = "cv_reports"
+
+    id = Column(String(32), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id"), nullable=False, index=True)
+    created_at = Column(DateTime, default=datetime.utcnow, nullable=False)
+    label = Column(String(80), nullable=False)
+    analysis = Column(JSON, nullable=False)
+    match = Column(JSON, nullable=True)

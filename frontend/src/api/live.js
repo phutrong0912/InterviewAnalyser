@@ -9,13 +9,14 @@ import api from '../api'
 
 export const LIVE_ROUTE = '/live-interview'
 
-export async function getLiveDatasetInfo(language) {
-  const res = await api.get('/live-interviews/dataset', { params: { language } })
+export async function getLiveDatasetInfo(language, cvId) {
+  const res = await api.get(cvId ? '/live-interviews/cv-dataset/' + encodeURIComponent(cvId) : '/live-interviews/dataset', { params: { language } })
   return res.data
 }
 
-export async function startLiveSession({ totalQuestions, categories, seed, difficulty, answerSeconds, language } = {}) {
+export async function startLiveSession({ cvId, totalQuestions, categories, seed, difficulty, answerSeconds, language } = {}) {
   const res = await api.post('/live-interviews/start', {
+    cv_id: cvId || undefined,
     total_questions: totalQuestions,
     categories: categories || null,
     seed: seed ?? null,

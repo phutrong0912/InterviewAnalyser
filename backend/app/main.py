@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.database.database import init_db
 from app.routes.admin import router as admin_router
+from app.routes.career import router as career_router
 from app.services.monitoring import record
 from app.routes.auth import router as auth_router
 from app.routes.interviews import router as interviews_router
@@ -73,6 +74,8 @@ app.add_middleware(
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
+    if request.url.path.startswith("/api/cvs"):
+        return JSONResponse(status_code=422, content={"detail": "Check the document, version name and text length."})
     if request.url.path.startswith("/api/admin/"):
         return JSONResponse(status_code=422, content={"detail": "Check the fields and try again."})
     if request.url.path.startswith("/api/auth/"):
@@ -98,6 +101,7 @@ async def prevent_private_api_caching(request, call_next):
 # Routes
 app.include_router(auth_router)
 app.include_router(admin_router)
+app.include_router(career_router)
 app.include_router(dashboard_router)
 app.include_router(interviews_router)
 app.include_router(live_interviews_router)
