@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ArrowRight, FileText, Upload, Plus, Printer, Trash2, Target, Mic, ListChecks } from 'lucide-react'
 import api from '../api'
 import { accountError } from '../account'
+import { useLanguage } from '../language'
 import { formatDateTime } from '../utils'
 import ScoreRing from '../components/ScoreRing'
 import ConfirmDialog from '../components/ConfirmDialog'
@@ -18,6 +19,7 @@ function Tags({ items, empty, tone = 'gray' }) {
 }
 
 function InputCV({ submit, busy }) {
+  const { t } = useLanguage()
   const [paste, setPaste] = useState(false)
   const [file, setFile] = useState(null)
   const [text, setText] = useState('')
@@ -28,31 +30,31 @@ function InputCV({ submit, busy }) {
     submit(body)
   }}>
     <div>
-      <p className="kicker mb-2">CV Analyzer</p>
-      <h2 className="display text-2xl">Review a new version</h2>
+      <p className="kicker mb-2">{t('CV Analyzer', 'Phân tích CV')}</p>
+      <h2 className="display text-2xl">{t('Review a new version', 'Đánh giá phiên bản mới')}</h2>
     </div>
-    <label className="block">Version name
-      <input required maxLength={80} name="label" className="mt-2" placeholder="Backend engineer · December"/>
+    <label className="block">{t('Version name', 'Tên phiên bản')}
+      <input required maxLength={80} name="label" className="mt-2" placeholder={t('Backend engineer · December', 'Backend Engineer · Tháng 12')}/>
     </label>
     <div className="flex flex-wrap gap-2">
-      {['Upload file', 'Paste text'].map((name, i) => <button key={name} type="button" aria-pressed={paste === !!i}
+      {[t('Upload file', 'Tải tệp lên'), t('Paste text', 'Dán nội dung')].map((name, i) => <button key={i} type="button" aria-pressed={paste === !!i}
         className={'btn btn-sm ' + (paste === !!i ? 'btn-primary' : 'btn-secondary')} onClick={() => setPaste(!!i)}>{name}</button>)}
     </div>
-    {paste ? <textarea aria-label="CV text" name="text" required maxLength={50000} rows={10} placeholder="Paste your CV in English or Vietnamese…"
+    {paste ? <textarea aria-label="CV text" name="text" required maxLength={50000} rows={10} placeholder={t('Paste your CV in English or Vietnamese…', 'Dán nội dung CV bằng Tiếng Anh hoặc Tiếng Việt…')}
       value={text} onChange={e => setText(e.target.value)}/> :
       <label className="cv-upload" onDragOver={e => e.preventDefault()} onDrop={e => {
         e.preventDefault()
         if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0])
       }}>
-        <input type="file" className="sr-only" aria-label="Choose CV" accept=".docx,.pdf" onChange={e => setFile(e.target.files[0])}/>
+        <input type="file" className="sr-only" aria-label={t('Choose CV', 'Chọn CV')} accept=".docx,.pdf" onChange={e => setFile(e.target.files[0])}/>
         <Upload size={26} className="text-[var(--accent)]"/>
-        <strong>{file?.name || 'Choose a CV or drop it here'}</strong>
-        <span>Text PDF up to 10 pages or DOCX · 5 MB</span>
+        <strong>{file?.name || t('Choose a CV or drop it here', 'Chọn tệp CV hoặc kéo thả vào đây')}</strong>
+        <span>{t('Text PDF up to 10 pages or DOCX · 5 MB', 'PDF văn bản tối đa 10 trang hoặc DOCX · 5 MB')}</span>
       </label>}
-    {file?.size > 5242880 && !paste && <p role="alert">Choose a file under 5 MB.</p>}
-    <p className="cv-note">Your account keeps the version name, analysis and latest match. We discard the original CV and job description after processing. Use pasted text for scans.</p>
+    {file?.size > 5242880 && !paste && <p role="alert">{t('Choose a file under 5 MB.', 'Chọn tệp dưới 5 MB.')}</p>}
+    <p className="cv-note">{t('Your account keeps the version name, analysis and latest match. We discard the original CV and job description after processing. Use pasted text for scans.', 'Tài khoản chỉ lưu tên phiên bản, bản phân tích và lần đối chiếu gần nhất. Tệp CV và JD gốc sẽ được xóa ngay sau khi xử lý.')}</p>
     <button className="btn btn-primary w-full" disabled={busy || (!paste && (!file || file.size > 5242880))}>
-      {busy ? 'Reviewing…' : 'Analyze CV'} <ArrowRight size={16}/>
+      {busy ? t('Reviewing…', 'Đang phân tích…') : t('Analyze CV', 'Phân tích CV')} <ArrowRight size={16}/>
     </button>
   </form>
 }

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Sun, Moon, Monitor, Trash2, Check, Palette, SlidersHorizontal, Database, UserRound } from 'lucide-react'
 import { useTheme } from '../theme'
+import { useLanguage } from '../language'
 import api, { getInterviews, deleteInterview } from '../api'
 import { accountError, useAuth } from '../account'
 import { setPendingFile } from '../uploadStore'
@@ -74,6 +75,7 @@ function Segmented({ value, onChange, options }) {
 
 function AccountPanel() {
   const { user, setUser } = useAuth()
+  const { t } = useLanguage()
   const toast = useToast()
   const [pending, setPending] = useState(null)
   const [error, setError] = useState('')
@@ -88,7 +90,7 @@ function AccountPanel() {
     try {
       await perform()
     } catch (err) {
-      setError(accountError(err, 'Could not complete the request. Please try again.'))
+      setError(accountError(err, t('Could not complete the request. Please try again.', 'Không thể hoàn tất yêu cầu. Vui lòng thử lại.')))
     } finally {
       setPending(null)
     }
@@ -100,7 +102,7 @@ function AccountPanel() {
     void save('profile', async () => {
       const { data } = await api.patch('/auth/me', values)
       setUser(data)
-      toast.success('Profile updated')
+      toast.success(t('Profile updated', 'Đã cập nhật hồ sơ'))
     })
   }
 
@@ -111,7 +113,7 @@ function AccountPanel() {
     void save('password', async () => {
       await api.post('/auth/password', values)
       form.reset()
-      toast.success('Password changed')
+      toast.success(t('Password changed', 'Đã đổi mật khẩu'))
     })
   }
 
@@ -122,31 +124,31 @@ function AccountPanel() {
   })
 
   return (
-    <Panel icon={UserRound} title="Account" desc={user.email}>
+    <Panel icon={UserRound} title={t('Account', 'Tài khoản')} desc={user.email}>
       <div className="grid gap-6 px-5 py-4 md:grid-cols-2">
         <form className="grid content-start gap-3" onSubmit={saveProfile}>
           <label className="grid gap-1.5">
-            Display name
+            {t('Display name', 'Tên hiển thị')}
             {problem('profile')}
             <input name="name" autoComplete="name" defaultValue={user.name} required maxLength={80} />
           </label>
-          <button className="btn btn-secondary justify-self-start" disabled={Boolean(pending)}>Save profile</button>
+          <button className="btn btn-secondary justify-self-start" disabled={Boolean(pending)}>{t('Save profile', 'Lưu hồ sơ')}</button>
         </form>
         <form className="grid gap-3" onSubmit={changePassword}>
           <label className="grid gap-1.5">
-            Current password
+            {t('Current password', 'Mật khẩu hiện tại')}
             {problem('password')}
             <input name="current_password" type="password" autoComplete="current-password" required maxLength={128} />
           </label>
           <label className="grid gap-1.5">
-            New password
+            {t('New password', 'Mật khẩu mới')}
             <input name="new_password" type="password" autoComplete="new-password" required minLength={8} maxLength={128} />
           </label>
-          <button className="btn btn-secondary justify-self-start" disabled={Boolean(pending)}>Change password</button>
+          <button className="btn btn-secondary justify-self-start" disabled={Boolean(pending)}>{t('Change password', 'Đổi mật khẩu')}</button>
         </form>
         {problem('logout')}
         <button type="button" className="btn btn-secondary justify-self-start" onClick={signOut} disabled={Boolean(pending)}>
-          {pending === 'logout' ? 'Signing out…' : 'Sign out'}
+          {pending === 'logout' ? t('Signing out…', 'Đang đăng xuất…') : t('Sign out', 'Đăng xuất')}
         </button>
       </div>
     </Panel>
@@ -157,6 +159,7 @@ const DEFAULTS_KEY = 'iq-defaults'
 
 export default function SettingsPage() {
   const { preference, setPreference } = useTheme()
+  const { language, setLanguage, t } = useLanguage()
   const toast = useToast()
   const [defaults, setDefaults] = useState(() => {
     try { return JSON.parse(localStorage.getItem(DEFAULTS_KEY) || '{}') } catch { return {} }
@@ -175,7 +178,13 @@ export default function SettingsPage() {
     const merged = { ...defaults, ...next }
     setDefaults(merged)
     localStorage.setItem(DEFAULTS_KEY, JSON.stringify(merged))
-    toast.success('Preferences saved')
+    toast.success(t('Preferences saved', 'Đã lưu tùy chọn'))
+  }
+
+  const changeLanguage = (nextLang) => {
+    setLanguage(nextLang)
+    setDefaults((prev) => ({ ...prev, language: nextLang }))
+    toast.success(nextLang === 'vi-VN' ? 'Đã chuyển sang Tiếng Việt' : 'Switched to English')
   }
 
   const clearHistory = async () => {
@@ -199,68 +208,74 @@ export default function SettingsPage() {
         }
       }
       if (failed) {
-        toast.error(`Could not delete ${failed} of ${ids.size} interviews. Please try again.`)
+        toast.error(t(`Could not delete ${failed} of ${ids.size} interviews. Please try again.`, `Không thể xóa ${failed}/${ids.size} buổi phỏng vấn. Vui lòng thử lại.`))
         return
       }
       setCleared(true)
       setConfirmOpen(false)
-      toast.success('Recorded interview history cleared')
+      toast.success(t('Recorded interview history cleared', 'Đã xóa lịch sử video phỏng vấn'))
     } catch {
-      toast.error('Failed to clear history. Please try again.')
+      toast.error(t('Failed to clear history. Please try again.', 'Xóa lịch sử thất bại. Vui lòng thử lại.'))
     } finally { setBusy(false) }
   }
 
   return (
     <div className="space-y-6 anim-fade-up">
       <header>
-        <p className="kicker mb-2">Preferences</p>
+        <p className="kicker mb-2">{t('Preferences', 'Tùy chọn')}</p>
         <h1 className="display text-[28px] sm:text-[34px] text-[var(--text)]">
-          Settings<span className="text-[var(--accent)]">.</span>
+          {t('Settings', 'Cài đặt')}<span className="text-[var(--accent)]">.</span>
         </h1>
-        <p className="text-[13.5px] text-[var(--text-2)] mt-2">Appearance, analysis defaults and your data.</p>
+        <p className="text-[13.5px] text-[var(--text-2)] mt-2">{t('Appearance, language, analysis defaults and your data.', 'Giao diện, ngôn ngữ, mặc định phân tích và dữ liệu của bạn.')}</p>
       </header>
 
       <AccountPanel />
 
       <div className="grid gap-5 items-start lg:grid-cols-2">
-        <Panel icon={Palette} title="Appearance" desc="Choose how InterviewIQ looks on this device.">
+        <Panel icon={Palette} title={t('Appearance', 'Giao diện')} desc={t('Choose how InterviewIQ looks on this device.', 'Chọn giao diện hiển thị trên thiết bị này.')}>
           <Row
-            title="Theme"
-            desc="Red Noir is the native surface. Light is the warm studio variant of the same system."
+            title={t('Theme', 'Chủ đề')}
+            desc={t('Red Noir is the native surface. Light is the warm studio variant of the same system.', 'Red Noir là giao diện tối mặc định. Sáng là biến thể studio ấm áp.')}
           >
             <Segmented
               value={preference}
               onChange={setPreference}
               options={[
                 { value: 'dark', label: 'Red Noir', icon: Moon },
-                { value: 'light', label: 'Light', icon: Sun },
-                { value: 'system', label: 'System', icon: Monitor },
+                { value: 'light', label: t('Light', 'Sáng'), icon: Sun },
+                { value: 'system', label: t('System', 'Hệ thống'), icon: Monitor },
               ]}
             />
           </Row>
         </Panel>
 
-        <Panel icon={SlidersHorizontal} title="Analysis Defaults" desc="Pre-filled values when you open the Analyze page.">
-          <Row title="Interview language" desc="Live questions and Coach speech use this language. The interface stays in English. Video language is detected automatically.">
-            <Segmented value={defaults.language || 'en-US'} onChange={(language) => saveDefaults({ language })}
-              options={[{ value: 'en-US', label: 'English' }, { value: 'vi-VN', label: 'Tiếng Việt' }]} />
+        <Panel icon={SlidersHorizontal} title={t('Language & Analysis Defaults', 'Ngôn ngữ & Mặc định phân tích')} desc={t('App language and pre-filled values when you open Analyze.', 'Ngôn ngữ hiển thị ứng dụng và giá trị điền sẵn khi phân tích.')}>
+          <Row
+            title={t('App language', 'Ngôn ngữ ứng dụng')}
+            desc={t('Switch the app interface, Live questions, and AI Coach between English and Vietnamese.', 'Chuyển đổi ngôn ngữ giao diện ứng dụng, câu hỏi Live Interview và AI Coach giữa Tiếng Anh và Tiếng Việt.')}
+          >
+            <Segmented
+              value={language}
+              onChange={changeLanguage}
+              options={[{ value: 'en-US', label: 'English' }, { value: 'vi-VN', label: 'Tiếng Việt' }]}
+            />
           </Row>
-          <Row title="Default interview type" desc="Applied to each new analysis.">
+          <Row title={t('Default interview type', 'Loại phỏng vấn mặc định')} desc={t('Applied to each new analysis.', 'Áp dụng cho mỗi lượt phân tích mới.')}>
             <select
               className="!w-auto min-w-[180px]"
               value={defaults.interview_type || 'General'}
               onChange={(e) => saveDefaults({ interview_type: e.target.value })}
-              aria-label="Default interview type"
+              aria-label={t('Default interview type', 'Loại phỏng vấn mặc định')}
             >
-              {['General', 'HR', 'Behavioral', 'Technical', 'Mixed'].map((t) => <option key={t}>{t}</option>)}
+              {['General', 'HR', 'Behavioral', 'Technical', 'Mixed'].map((item) => <option key={item}>{item}</option>)}
             </select>
           </Row>
-          <Row title="Default experience level" desc="Used to calibrate expectations.">
+          <Row title={t('Default experience level', 'Cấp độ kinh nghiệm mặc định')} desc={t('Used to calibrate expectations.', 'Dùng để hiệu chỉnh tiêu chuẩn đánh giá.')}>
             <select
               className="!w-auto min-w-[180px]"
               value={defaults.experience_level || 'Mid Level'}
               onChange={(e) => saveDefaults({ experience_level: e.target.value })}
-              aria-label="Default experience level"
+              aria-label={t('Default experience level', 'Cấp độ kinh nghiệm mặc định')}
             >
               {['Student', 'Entry Level', 'Mid Level', 'Experienced'].map((l) => <option key={l}>{l}</option>)}
             </select>
@@ -268,18 +283,18 @@ export default function SettingsPage() {
         </Panel>
       </div>
 
-      <Panel icon={Database} title="Data" desc="Manage stored interview recordings and analyses." tone="danger">
+      <Panel icon={Database} title={t('Data', 'Dữ liệu')} desc={t('Manage stored interview recordings and analyses.', 'Quản lý video phỏng vấn và báo cáo đã lưu.')} tone="danger">
         <Row
-          title="Delete recorded interview history"
-          desc="Permanently removes uploaded recordings and their analyses."
+          title={t('Delete recorded interview history', 'Xóa lịch sử video phỏng vấn')}
+          desc={t('Permanently removes uploaded recordings and their analyses.', 'Xóa vĩnh viễn các video đã tải lên và kết quả phân tích.')}
         >
           <button type="button" className="btn btn-danger min-w-[130px] justify-center" onClick={() => setConfirmOpen(true)} disabled={busy}>
             {busy ? (
-              <span className="inline-flex items-center gap-1.5"><Trash2 size={13} aria-hidden /> Deleting…</span>
+              <span className="inline-flex items-center gap-1.5"><Trash2 size={13} aria-hidden /> {t('Deleting…', 'Đang xóa…')}</span>
             ) : cleared ? (
-              <span className="inline-flex items-center gap-1.5"><Check size={13} aria-hidden /> History cleared</span>
+              <span className="inline-flex items-center gap-1.5"><Check size={13} aria-hidden /> {t('History cleared', 'Đã xóa lịch sử')}</span>
             ) : (
-              <span className="inline-flex items-center gap-1.5"><Trash2 size={13} aria-hidden /> Delete all</span>
+              <span className="inline-flex items-center gap-1.5"><Trash2 size={13} aria-hidden /> {t('Delete all', 'Xóa tất cả')}</span>
             )}
           </button>
         </Row>
@@ -287,9 +302,9 @@ export default function SettingsPage() {
 
       <ConfirmDialog
         open={confirmOpen}
-        title="Delete all recorded interview history?"
-        description="This permanently removes uploaded recordings and their analyses. This action cannot be undone."
-        confirmLabel="Delete all"
+        title={t('Delete all recorded interview history?', 'Xóa toàn bộ lịch sử video phỏng vấn?')}
+        description={t('This permanently removes uploaded recordings and their analyses. This action cannot be undone.', 'Thao tác này sẽ xóa vĩnh viễn video đã tải lên và bản phân tích, không thể hoàn tác.')}
+        confirmLabel={t('Delete all', 'Xóa tất cả')}
         tone="danger"
         busy={busy}
         onConfirm={clearHistory}
@@ -297,7 +312,7 @@ export default function SettingsPage() {
       />
 
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-[12px] text-[var(--text-3)] px-1">
-        <span className="inline-flex items-center gap-2"><Database size={13} /> Settings are stored locally on this device.</span>
+        <span className="inline-flex items-center gap-2"><Database size={13} /> {t('Settings are stored locally on this device.', 'Cài đặt được lưu cục bộ trên thiết bị này.')}</span>
       </div>
     </div>
   )

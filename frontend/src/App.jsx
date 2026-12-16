@@ -5,6 +5,7 @@ import LoginPage from './pages/LoginPage'
 import Layout from './components/Layout'
 import { ToastProvider } from './components/Toast'
 import { ThemeContext } from './theme'
+import { LanguageContext, preferredLanguage, savePreferredLanguage } from './language'
 
 const CareerPage = lazy(() => import("./pages/CareerPage"))
 const AdminPage = lazy(() => import("./pages/AdminPage"))
@@ -62,6 +63,20 @@ function App() {
   // New key because the system flipped from light-first to dark-first.
   const [preference, setPreference] = useState(() => localStorage.getItem('iq-theme-v2') || 'dark')
   const [systemDark, setSystemDark] = useState(() => window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false)
+  const [language, setLanguageState] = useState(preferredLanguage)
+
+  const setLanguage = (next) => {
+    const normalized = next === 'vi-VN' ? 'vi-VN' : 'en-US'
+    setLanguageState(normalized)
+    savePreferredLanguage(normalized)
+  }
+
+  useEffect(() => {
+    document.documentElement.lang = language === 'vi-VN' ? 'vi' : 'en'
+  }, [language])
+
+  const isVi = language === 'vi-VN'
+  const t = (en, vi) => (isVi ? vi : en)
 
   useEffect(() => {
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
@@ -79,11 +94,13 @@ function App() {
   }, [dark, preference])
 
   return (
-    <ThemeContext.Provider value={{ dark, preference, setPreference }}>
-      <ToastProvider>
-        <RouterProvider router={router} />
-      </ToastProvider>
-    </ThemeContext.Provider>
+    <LanguageContext.Provider value={{ language, isVi, setLanguage, t }}>
+      <ThemeContext.Provider value={{ dark, preference, setPreference }}>
+        <ToastProvider>
+          <RouterProvider router={router} />
+        </ToastProvider>
+      </ThemeContext.Provider>
+    </LanguageContext.Provider>
   )
 }
 

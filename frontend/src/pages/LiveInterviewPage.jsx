@@ -11,7 +11,7 @@ import {
   finishLiveSession, abandonLiveSession, saveLiveAudio,
   transcribeLiveAudio, fetchQuestionTts,
 } from '../api/live'
-import { preferredLanguage } from '../language'
+import { useLanguage } from '../language'
 import useAnswerRecorder from '../components/live/useAnswerRecorder'
 import useSpeechRecognition from '../components/live/useSpeechRecognition'
 import LeaveGuard from '../components/LeaveGuard'
@@ -91,6 +91,7 @@ function MediaControlBar({ camEnabled, micEnabled, mirrored, camDisabled, micDis
 }
 
 function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, error }) {
+  const { t } = useLanguage()
   const [textOnly, setTextOnly] = useState(false)
   const probeController = useRef(null)
   const [totalQuestions, setTotalQuestions] = useState(6)
@@ -312,28 +313,28 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
 
         <div className="mt-6 grid sm:grid-cols-2 gap-3">
           <div>
-            <label htmlFor="live-lang" className="field-label">Language</label>
+            <label htmlFor="live-lang" className="field-label">{t('Language', 'Ngôn ngữ')}</label>
             <select id="live-lang" value={language} onChange={(e) => onLanguageChange(e.target.value)}>
               <option value="en-US">English</option>
               <option value="vi-VN">Tiếng Việt</option>
             </select>
           </div>
           <div>
-            <label htmlFor="live-diff" className="field-label">Difficulty</label>
+            <label htmlFor="live-diff" className="field-label">{t('Difficulty', 'Độ khó')}</label>
             <select id="live-diff" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
-              <option value="">All levels</option>
+              <option value="">{t('All levels', 'Tất cả mức độ')}</option>
               {['Easy', 'Medium', 'Hard'].map((level) => <option key={level}>{level}</option>)}
             </select>
           </div>
           <div>
-            <label htmlFor="live-count" className="field-label">Questions</label>
+            <label htmlFor="live-count" className="field-label">{t('Questions', 'Số câu hỏi')}</label>
             <select id="live-count" value={count} disabled={!count} onChange={(e) => setTotalQuestions(Number(e.target.value))}>
-              {!count && <option value={0}>No matching questions</option>}
+              {!count && <option value={0}>{t('No matching questions', 'Không có câu hỏi phù hợp')}</option>}
               {Array.from({ length: maxQuestions }, (_, i) => <option key={i + 1}>{i + 1}</option>)}
             </select>
           </div>
           <div>
-            <label htmlFor="live-time" className="field-label">Time per answer</label>
+            <label htmlFor="live-time" className="field-label">{t('Time per answer', 'Thời gian mỗi câu')}</label>
             <select id="live-time" value={answerSeconds} onChange={(e) => setAnswerSeconds(Number(e.target.value))}>
               {[15, 30, 60, 90, 120, 180, 300].map((seconds) => <option key={seconds} value={seconds}>{formatTimecode(seconds)}</option>)}
             </select>
@@ -341,7 +342,7 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
           <fieldset className="sm:col-span-2 pt-1">
             <div className="flex items-center justify-between gap-2 mb-2">
               <legend className="field-label !mb-0">
-                Topics <span className="normal-case tracking-normal font-medium text-[var(--text-3)]">({selected.length ? `${selected.length} selected` : 'all topics'})</span>
+                {t('Topics', 'Chủ đề')} <span className="normal-case tracking-normal font-medium text-[var(--text-3)]">({selected.length ? t(`${selected.length} selected`, `Đã chọn ${selected.length}`) : t('all topics', 'tất cả chủ đề')})</span>
               </legend>
               {selected.length > 0 && (
                 <button
@@ -721,12 +722,12 @@ function AnswerRecorded({ index, total, category, answeredCount, onNext, onEnd }
 /* --------------------------------- Page ---------------------------------- */
 
 export default function LiveInterviewPage() {
+  const { language, setLanguage } = useLanguage()
   const [params] = useSearchParams()
   const cvId = params.get('cv')
   const [phase, setPhase] = useState('setup') // setup | live | recorded | loading | results
   const [attempt, setAttempt] = useState(0)
   const [dataset, setDataset] = useState(null)
-  const [language, setLanguage] = useState(preferredLanguage)
   const recording = useAnswerRecorder()
   const sr = useSpeechRecognition({ lang: language })
   const [session, setSession] = useState(null)

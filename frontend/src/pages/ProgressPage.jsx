@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { TrendingUp, TrendingDown, Clapperboard, Award, ArrowRight, LineChart as LineChartIcon, Minus } from 'lucide-react'
 import { useSessions } from '../useSessions'
 import { summarize } from '../sessions'
+import { useLanguage } from '../language'
 import SourceStatus from '../components/SourceStatus'
 import EmptyState from '../components/EmptyState'
 import { LineChart, Line, AreaChart, Area, ReferenceLine, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
@@ -59,6 +60,7 @@ function TrendCard({ title, subtitle, data, lines, domain, height = 190 }) {
 }
 
 export default function ProgressPage() {
+  const { t } = useLanguage()
   const sources = useSessions()
   const [choice, setChoice] = useState(null)
   const live = choice ?? (!sources.video.loading && !summarize(sources.video.rows).scored.length && !!sources.live.rows.length)
@@ -68,8 +70,8 @@ export default function ProgressPage() {
     <SourceStatus sources={sources}/>
     <div className="flex gap-3 flex-wrap">
       <button aria-pressed={!live} className={'btn ' + (!live ? 'btn-primary' : 'btn-secondary')} onClick={() => setChoice(false)}>Video</button>
-      <button aria-pressed={live} className={'btn ' + (live ? 'btn-primary' : 'btn-secondary')} onClick={() => setChoice(true)}>Live</button>
-      <Link className="btn btn-secondary" to={target}>Practice again</Link>
+      <button aria-pressed={live} className={'btn ' + (live ? 'btn-primary' : 'btn-secondary')} onClick={() => setChoice(true)}>{t('Live', 'Trực tiếp')}</button>
+      <Link className="btn btn-secondary" to={target}>{t('Practice again', 'Luyện tập lại')}</Link>
     </div>
   </div>
   if (error) return controls
@@ -88,16 +90,16 @@ export default function ProgressPage() {
     return (
       <div className="max-w-xl mx-auto anim-fade-up">
         {controls}<header className="mb-6">
-          <p className="kicker mb-2">Progress</p>
-          <h1 className="display text-[28px] sm:text-[34px] text-[var(--text)]">Your Progress<span className="text-[var(--accent)]">.</span></h1>
-          <p className="text-[13.5px] text-[var(--text-2)] mt-2">See how your interview performance changes over time.</p>
+          <p className="kicker mb-2">{t('Progress', 'Tiến độ')}</p>
+          <h1 className="display text-[28px] sm:text-[34px] text-[var(--text)]">{t('Your Progress', 'Tiến độ của bạn')}<span className="text-[var(--accent)]">.</span></h1>
+          <p className="text-[13.5px] text-[var(--text-2)] mt-2">{t('See how your interview performance changes over time.', 'Theo dõi sự tiến bộ trong kỹ năng phỏng vấn theo thời gian.')}</p>
         </header>
         <div className="panel">
           <EmptyState
             icon={LineChartIcon}
-            title="No progress data yet"
-            description={live ? 'Finish a live interview to track your scores.' : 'Analyze a recording with clear speech. Sample reports are excluded.'}
-            action={<Link to={target} className="btn btn-primary">Start practice <ArrowRight size={15} /></Link>}
+            title={t('No progress data yet', 'Chưa có dữ liệu tiến độ')}
+            description={live ? t('Finish a live interview to track your scores.', 'Hoàn thành một phiên phỏng vấn trực tiếp để theo dõi điểm số.') : t('Analyze a recording with clear speech. Sample reports are excluded.', 'Phân tích một video có âm thanh rõ ràng để theo dõi điểm số.')}
+            action={<Link to={target} className="btn btn-primary">{t('Start practice', 'Bắt đầu luyện tập')} <ArrowRight size={15} /></Link>}
           />
         </div>
       </div>
@@ -129,30 +131,30 @@ export default function ProgressPage() {
     <div className="space-y-6 anim-fade-up">
       {controls}<header className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <p className="kicker mb-2">Progress</p>
+          <p className="kicker mb-2">{t('Progress', 'Tiến độ')}</p>
           <h1 className="display text-[28px] sm:text-[34px] text-[var(--text)]">
-            Your Progress<span className="text-[var(--accent)]">.</span>
+            {t('Your Progress', 'Tiến độ của bạn')}<span className="text-[var(--accent)]">.</span>
           </h1>
           <p className="text-[13.5px] text-[var(--text-2)] mt-2">
-            Latest {list.length} scored {live ? 'live' : 'video'} sessions · {formatDate(list[0].created_at)} – {formatDate(list.at(-1).created_at)}
-            {list.length === 1 && ' · Complete another session in this mode to measure change.'}
+            {t(`Latest ${list.length} scored ${live ? 'live' : 'video'} ${list.length === 1 ? 'session' : 'sessions'}`, `${list.length} phiên ${live ? 'trực tiếp' : 'video'} có điểm gần nhất`)} · {formatDate(list[0].created_at)} – {formatDate(list.at(-1).created_at)}
+            {list.length === 1 && t(' · Complete another session in this mode to measure change.', ' · Hoàn thành thêm 1 phiên ở chế độ này để đo mức tiến bộ.')}
           </p>
         </div>
         <Link to="/history" className="btn btn-secondary">
-          Full history <ArrowRight size={15} />
+          {t('Full history', 'Toàn bộ lịch sử')} <ArrowRight size={15} />
         </Link>
       </header>
 
       {/* Metric band */}
       <div className="panel overflow-hidden">
         <div className="grid grid-cols-2 xl:grid-cols-4 divide-x divide-y xl:divide-y-0 divide-[var(--border-2)] [&>*]:border-t-0">
-          <Kpi label="Interviews" value={list.length} sub="Scored sessions" icon={Clapperboard} />
-          <Kpi label="Average Score" value={avg.toFixed(1)} sub={`Across ${list.length} interviews`} icon={TrendingUp} />
-          <Kpi label="Best Score" value={best} sub={series.find((s) => s.score === best)?.full || ''} icon={Award} tone="var(--success)" />
+          <Kpi label={t('Interviews', 'Số phiên')} value={list.length} sub={t('Scored sessions', 'Phiên đã chấm điểm')} icon={Clapperboard} />
+          <Kpi label={t('Average Score', 'Điểm trung bình')} value={avg.toFixed(1)} sub={t(`Across ${list.length} ${list.length === 1 ? 'interview' : 'interviews'}`, `Trên ${list.length} buổi phỏng vấn`)} icon={TrendingUp} />
+          <Kpi label={t('Best Score', 'Điểm cao nhất')} value={best} sub={series.find((s) => s.score === best)?.full || ''} icon={Award} tone="var(--success)" />
           <Kpi
-            label="Improvement"
+            label={t('Improvement', 'Tiến bộ')}
             value={list.length < 2 ? "—" : `${improvement > 0 ? '+' : ''}${improvement.toFixed(1)}`}
-            sub={`First ${first} → Latest ${last}`}
+            sub={t(`First ${first} → Latest ${last}`, `Đầu tiên ${first} → Gần nhất ${last}`)}
             icon={ImpIcon}
             tone={impTone}
           />
