@@ -26,7 +26,7 @@ from app.database.database import DATABASE_DIR, get_db
 from app.models.models import LiveInterviewSession
 from app.services import live_dataset_service as ds
 from app.services import live_eval_service as ev
-from app.services.live_practice_questions import questions_by_id, questions_for
+from app.services.question_bank import active_questions, session_questions
 from app.services.speech_service import transcribe_with_whisper
 from app.ml import live_bridge
 
@@ -161,9 +161,9 @@ class ScoredAnswerResponse(BaseModel):
 # ---------------------------------------------------------------------------
 
 @router.get("/dataset")
-async def get_dataset_info(language: Literal["en-US", "vi-VN"] = "en-US"):
+async def get_dataset_info(language: Literal["en-US", "vi-VN"] = "en-US", db: Session = Depends(get_db)):
     """Dataset metadata for the live interview start screen."""
-    questions = questions_for(language)
+    questions = active_questions(db, language)
     return {
         "available": len(questions) > 0,
         "total_questions": len(questions),
@@ -250,7 +250,7 @@ async def start_session(req: LiveStartRequest, user: CurrentUser, db: Session = 
     """Create a live session and return its dataset-selected questions."""
     categories = {category.casefold() for category in req.categories or []}
     pool = [
-        q for q in questions_for(req.language)
+        q for q in active_questions(db, req.language)
         if (not categories or q["category"].casefold() in categories)
         and (not req.difficulty or q["difficulty"].casefold() == req.difficulty.casefold())
     ]
@@ -270,6 +270,7 @@ async def start_session(req: LiveStartRequest, user: CurrentUser, db: Session = 
         total_questions=len(questions),
         categories=req.categories,
         question_ids=[q["question_id"] for q in questions],
+        question_snapshot={q["question_id"]: q for q in questions if q["source"] != "original"} or None,
     )
     db.add(session)
     db.commit()
@@ -312,7 +313,7 @@ async def submit_answer(session_id: int, req: AnswerRequest, user: CurrentUser, 
         raise HTTPException(status_code=409, detail="Session is not active")
 
     # Find the question (with expected answer + grade scale) in the dataset.
-    all_q = questions_by_id()
+    all_q = session_questions(session)
     question = all_q.get(req.question_id)
     if not question:
         raise HTTPException(status_code=404, detail="Question not found in dataset")
@@ -424,7 +425,7 @@ async def finish_session(session_id: int, user: CurrentUser, db: Session = Depen
     if session.status != "in_progress":
         raise HTTPException(status_code=409, detail="Session is not active")
 
-    all_q = questions_by_id()
+    all_q = session_questions(session)
     raw = session.results or []
     recorded = [r for r in raw if r.get("_recorded")]
 

@@ -5,6 +5,7 @@ Main FastAPI Application
 import os
 import logging
 import sys
+from time import perf_counter
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.exception_handlers import request_validation_exception_handler
@@ -13,6 +14,8 @@ from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.database.database import init_db
+from app.routes.admin import router as admin_router
+from app.services.monitoring import record
 from app.routes.auth import router as auth_router
 from app.routes.interviews import router as interviews_router
 from app.routes.dashboard import router as dashboard_router
@@ -70,6 +73,8 @@ app.add_middleware(
 
 @app.exception_handler(RequestValidationError)
 async def validation_error(request: Request, exc: RequestValidationError):
+    if request.url.path.startswith("/api/admin/"):
+        return JSONResponse(status_code=422, content={"detail": "Check the fields and try again."})
     if request.url.path.startswith("/api/auth/"):
         return JSONResponse(status_code=422, content={"detail": "Check the account fields and try again"})
     return await request_validation_exception_handler(request, exc)
@@ -77,7 +82,14 @@ async def validation_error(request: Request, exc: RequestValidationError):
 
 @app.middleware("http")
 async def prevent_private_api_caching(request, call_next):
-    response = await call_next(request)
+    started = perf_counter()
+    status = 500
+    try:
+        response = await call_next(request)
+        status = response.status_code
+    finally:
+        route = request.scope.get("route")
+        record(getattr(route, "path", None), status, perf_counter() - started)
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
     return response
@@ -85,6 +97,7 @@ async def prevent_private_api_caching(request, call_next):
 
 # Routes
 app.include_router(auth_router)
+app.include_router(admin_router)
 app.include_router(dashboard_router)
 app.include_router(interviews_router)
 app.include_router(live_interviews_router)

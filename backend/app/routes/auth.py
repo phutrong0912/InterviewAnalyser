@@ -68,7 +68,7 @@ def current_user(request: Request, db: Db) -> User:
             .filter(LoginSession.token_hash == token_hash(token), LoginSession.expires_at > datetime.utcnow())
             .first()
         )
-        if user:
+        if user and not user.locked:
             return user
     raise HTTPException(status_code=401, detail="Please sign in")
 
@@ -77,7 +77,7 @@ CurrentUser = Annotated[User, Depends(current_user)]
 
 
 def profile(user: User):
-    return {"id": user.id, "name": user.name, "email": user.email}
+    return {"id": user.id, "name": user.name, "email": user.email, "role": user.role}
 
 
 def _cookie_options(request: Request) -> dict:
@@ -132,6 +132,8 @@ def login(body: Credentials, request: Request, response: Response, db: Db):
     stored = user.password_hash if user else "00000000000000000000000000000000:"
     if not valid_password(body.password, stored) or user is None:
         raise HTTPException(status_code=401, detail="Incorrect email or password")
+    if user.locked:
+        raise HTTPException(status_code=403, detail="Account locked. Contact an administrator.")
     return start_session(user, db, request, response)
 
 

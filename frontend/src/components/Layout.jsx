@@ -1,6 +1,6 @@
 import useDialogFocus from '../useDialogFocus'
 import { NavLink, Outlet, useLocation, Link } from 'react-router-dom'
-import { Home, Upload, History, TrendingUp, Settings, Sun, Moon, Menu, X, Sparkles, MessagesSquare, Mic } from 'lucide-react'
+import { Home, Upload, History, TrendingUp, Settings, Sun, Moon, Menu, X, ShieldCheck, Sparkles, MessagesSquare, Mic } from 'lucide-react'
 import { useTheme } from '../theme'
 import { useAuth } from '../account'
 import { Suspense, useState, useEffect } from 'react'
@@ -87,6 +87,7 @@ export default function Layout() {
           </div>
 
           <div className="flex items-center gap-1 ml-auto lg:ml-0 shrink-0">
+            {user?.role === "admin" && <NavLink to="/admin" title="Admin dashboard" aria-label="Admin dashboard" className="hidden lg:inline-flex nav-link !px-2"><ShieldCheck size={18} /></NavLink>}
             <Link
               to="/analyze"
               className="hidden xl:inline-flex btn btn-primary btn-sm"
@@ -220,6 +221,7 @@ export default function Layout() {
             ))}
             <div className="pt-3 mt-3 border-t border-[var(--border-2)] space-y-1">
               <p className="px-3 pb-2 kicker">Account</p>
+              {user?.role === "admin" && <NavLink to="/admin" className="drawer-link"><ShieldCheck size={17} />Admin dashboard</NavLink>}
               <NavLink to="/settings" className="drawer-link">
                 <Settings size={17} strokeWidth={2} />
                 Settings

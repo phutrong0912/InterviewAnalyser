@@ -1,5 +1,30 @@
 # InterviewIQ — AI Mock Interview Performance Analyzer
 
+## Admin dashboard
+
+Back up the persistent database and deploy the backend before the frontend.
+Startup adds the new tables and columns. Existing accounts default to `user`.
+Verify ownership of an existing account independently before granting access.
+Run the following from the repository root against the backend's database,
+replacing the example address with the verified account.
+
+```bash
+PYTHONPATH=backend .venv/bin/python -m app.manage_admin owner@example.com admin
+```
+
+In the backend Docker shell at `/app/backend`, use
+`python -m app.manage_admin owner@example.com admin`. A local SQLite file
+does not affect a remote deployment. Use persistent storage for production.
+
+Sign in again and open `/admin`. Users supports locking regular accounts and
+changing another account's role with your admin password. Locking an account
+or changing its role revokes its sessions. Interview Sessions lists metadata
+only. Question Bank changes apply to new Live interviews and leave the
+training dataset intact. AI Monitoring reports per-worker request metrics
+that reset on restart. Overview shows activity by UTC date.
+
+## Interview analysis
+
 Analyze mock interviews two ways:
 
 1. **Video Upload** — upload a recorded mock interview; the app transcribes it

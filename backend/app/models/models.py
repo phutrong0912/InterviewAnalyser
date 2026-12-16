@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, Float, Text, DateTime, JSON, Boolean, ForeignKey
+from sqlalchemy import false, Column, Integer, String, Float, Text, DateTime, JSON, Boolean, ForeignKey
 from sqlalchemy.orm import relationship, declarative_base
 from datetime import datetime
 
@@ -12,6 +12,21 @@ class User(Base):
     email = Column(String(254), nullable=False, unique=True)
     name = Column(String(80), nullable=False)
     password_hash = Column(String(160), nullable=False)
+    role = Column(String(16), nullable=False, default="user", server_default="user")
+    locked = Column(Boolean, nullable=False, default=False, server_default=false())
+
+
+class BankQuestion(Base):
+    """Live question overrides and custom prompts. Original datasets stay immutable."""
+    __tablename__ = "bank_questions"
+
+    key = Column(String(255), primary_key=True)
+    language = Column(String(8), nullable=False, index=True)
+    content = Column(JSON, nullable=True)
+    enabled = Column(Boolean, nullable=False, default=True)
+    version = Column(Integer, nullable=False, default=1)
+    __mapper_args__ = {"version_id_col": version}
+
 
 
 class LoginSession(Base):
@@ -174,6 +189,9 @@ class LiveInterviewSession(Base):
     total_questions = Column(Integer, default=0)
     categories = Column(JSON, nullable=True)  # categories requested by the user
     question_ids = Column(JSON, nullable=True)  # ordered dataset question ids
+
+    # Only edited/custom questions need a frozen reference for ongoing sessions.
+    question_snapshot = Column(JSON, nullable=True)
 
     # Final aggregated scores (null until completed)
     overall_score = Column(Float, nullable=True)

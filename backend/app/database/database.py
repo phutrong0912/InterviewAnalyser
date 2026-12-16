@@ -71,6 +71,19 @@ def _table_columns(table_name: str) -> set[str]:
 
 def _migrate():
     """Add columns introduced after the initial schema was created (SQLite & PostgreSQL safe)."""
+    for table, additions in {
+        "users": {
+            "role": "VARCHAR(16) NOT NULL DEFAULT 'user'",
+            "locked": "BOOLEAN NOT NULL DEFAULT FALSE",
+        },
+        "live_interview_sessions": {"question_snapshot": "JSON"},
+    }.items():
+        existing = _table_columns(table)
+        with engine.begin() as conn:
+            for column, ddl in additions.items():
+                if existing and column not in existing:
+                    conn.exec_driver_sql(f"ALTER TABLE {table} ADD COLUMN {column} {ddl}")
+
     cols = _table_columns("interviews")
     if not cols:
         return

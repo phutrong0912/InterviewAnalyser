@@ -10,6 +10,7 @@ export default function ConfirmDialog({
   open,
   title,
   description,
+  children,
   confirmLabel = 'Confirm',
   cancelLabel = 'Cancel',
   tone = 'danger',
@@ -36,7 +37,7 @@ export default function ConfirmDialog({
         onClick={() => { if (!busy) onCancel?.() }}
         aria-hidden
       />
-      <div className="modal-card relative z-10 w-full max-w-md p-6 anim-fade-up">
+      <div className="modal-card max-h-[90dvh] overflow-y-auto [overflow-wrap:anywhere] relative z-10 w-full max-w-md p-6 anim-fade-up">
         <button
           type="button"
           onClick={() => { if (!busy) onCancel?.() }}
@@ -71,7 +72,8 @@ export default function ConfirmDialog({
           </div>
         </div>
 
-        <div className="flex items-center justify-end gap-2.5 mt-6">
+        {children}
+        <div className="flex flex-wrap items-center justify-end gap-2.5 mt-6">
           <button
             data-initial-focus
             type="button"

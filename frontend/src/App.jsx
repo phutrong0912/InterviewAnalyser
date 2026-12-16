@@ -6,6 +6,7 @@ import Layout from './components/Layout'
 import { ToastProvider } from './components/Toast'
 import { ThemeContext } from './theme'
 
+const AdminPage = lazy(() => import("./pages/AdminPage"))
 const HomePage = lazy(() => import('./pages/HomePage'))
 const AnalyzeInterview = lazy(() => import('./pages/AnalyzeInterview'))
 const InterviewHistory = lazy(() => import('./pages/InterviewHistory'))
@@ -47,6 +48,7 @@ const router = createBrowserRouter(createRoutesFromElements(
         <Route path="/progress" element={<ProgressPage />} />
         <Route path="/interview/:id" element={<InterviewReport />} />
         <Route path="/settings" element={<SettingsPage />} />
+        <Route path="/admin" element={<AdminPage />} />
       </Route>
     </Route>
     <Route path="*" element={<Navigate to="/" replace />} />
