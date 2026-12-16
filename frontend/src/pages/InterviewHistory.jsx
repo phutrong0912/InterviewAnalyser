@@ -1,3 +1,7 @@
+import useDialogFocus from '../useDialogFocus'
+import PracticeFocus from '../components/live/PracticeFocus'
+import SourceStatus from '../components/SourceStatus'
+import { useSessions } from '../useSessions'
 import { useEffect, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { Link } from 'react-router-dom'
@@ -5,12 +9,16 @@ import {
   Search, Trash2, ArrowUpDown, Clapperboard, ArrowRight, Filter, RotateCcw,
   GitCompareArrows, Mic, X, CheckCircle2, AlertCircle, Video,
 } from 'lucide-react'
-import { getInterviews, deleteInterview, apiUrl } from '../api'
-import { listLiveSessions, getLiveReport, deleteLiveSession } from '../api/live'
+import { deleteInterview, apiUrl } from '../api'
+import { getLiveReport, deleteLiveSession } from '../api/live'
 import EmptyState from '../components/EmptyState'
 import ConfirmDialog from '../components/ConfirmDialog'
 import { useToast } from '../components/Toast'
-import { formatDate, formatDuration, timeAgo, scoreTone } from '../utils'
+import { parseIso, formatDate, formatDuration, timeAgo, scoreTone } from '../utils'
+
+function matchesDate(row, date) {
+  return !date || parseIso(row.created_at)?.toDateString() === new Date(date + 'T00:00:00').toDateString()
+}
 
 function ScoreCell({ value }) {
   if (value == null) return <span className="text-[var(--text-3)]">—</span>
@@ -26,13 +34,7 @@ function ScoreCell({ value }) {
 /* --------------------- Side-by-side Comparison Modal --------------------- */
 
 function CompareModal({ a, b, onClose }) {
-  useEffect(() => {
-    if (!a || !b) return
-    const onKey = (e) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [a, b, onClose])
-
+  const dialog = useDialogFocus(!!a && !!b, onClose)
   if (!a || !b) return null
 
   const metrics = [
@@ -49,7 +51,7 @@ function CompareModal({ a, b, onClose }) {
   ]
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 anim-fade-in" role="dialog" aria-modal="true" aria-label="Compare interviews">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 anim-fade-in" ref={dialog} role="dialog" aria-modal="true" aria-label="Compare interviews">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-[4px]" onClick={onClose} aria-hidden />
       <div className="modal-card relative z-10 w-full max-w-2xl max-h-[88vh] flex flex-col overflow-hidden anim-fade-up">
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border-2)]">
@@ -130,17 +132,11 @@ function CompareModal({ a, b, onClose }) {
 /* ---------------------- Live Session Report Modal ------------------------ */
 
 function LiveReportModal({ report, loading, onClose }) {
-  useEffect(() => {
-    if (!report && !loading) return
-    const onKey = (e) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [report, loading, onClose])
-
+  const dialog = useDialogFocus(!!report || loading, onClose)
   if (!report && !loading) return null
 
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 anim-fade-in" role="dialog" aria-modal="true" aria-label="Live interview report">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 anim-fade-in" ref={dialog} role="dialog" aria-modal="true" aria-label="Live interview report">
       <div className="absolute inset-0 bg-black/70 backdrop-blur-[4px]" onClick={onClose} aria-hidden />
       <div className="modal-card relative z-10 w-full max-w-3xl max-h-[88vh] flex flex-col overflow-hidden anim-fade-up">
         <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-[var(--border-2)]">
@@ -182,6 +178,7 @@ function LiveReportModal({ report, loading, onClose }) {
                 ))}
               </div>
 
+              <PracticeFocus report={report}/>
               {report.overall_feedback && (
                 <p className="text-[13.5px] text-[var(--text-2)] leading-relaxed">{report.overall_feedback}</p>
               )}
@@ -239,10 +236,13 @@ function LiveReportModal({ report, loading, onClose }) {
 
 export default function InterviewHistory() {
   const toast = useToast()
-  const [tab, setTab] = useState('video') // video | live
-  const [rows, setRows] = useState([])
-  const [liveRows, setLiveRows] = useState([])
-  const [loading, setLoading] = useState(true)
+  const liveId = Number(new URLSearchParams(location.search).get('live'))
+  const [tab, setTab] = useState(liveId > 0 ? 'live' : 'video')
+  const sources = useSessions()
+  const { loading, error } = sources[tab]
+  const rows = sources.video.rows
+  const [date, setDate] = useState('')
+  const liveRows = sources.live.rows.filter(row => matchesDate(row, date))
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('all')
   const [sort, setSort] = useState('date')
@@ -250,28 +250,31 @@ export default function InterviewHistory() {
   const [pendingDelete, setPendingDelete] = useState(null) // { kind: 'video' | 'live', item }
   const [compareIds, setCompareIds] = useState([])
   const [compareOpen, setCompareOpen] = useState(false)
+  const [selectedLive, openLiveSession] = useState(Number.isSafeInteger(liveId) && liveId > 0 ? liveId : null)
   const [liveReport, setLiveReport] = useState(null)
-  const [liveReportLoading, setLiveReportLoading] = useState(false)
+  const liveReportLoading = !!selectedLive && liveReport?.id !== selectedLive
 
-  const load = async () => {
-    setLoading(true)
-    try {
-      const [v, l] = await Promise.all([
-        getInterviews(0, 100).catch(() => ({ interviews: [] })),
-        listLiveSessions().catch(() => ({ sessions: [] })),
-      ])
-      setRows(v.interviews || [])
-      setLiveRows(l.sessions || [])
-    } finally { setLoading(false) }
-  }
-  useEffect(() => { load() }, [])
+  useEffect(() => {
+    if (!selectedLive || selectedLive === liveReport?.id) return
+    let active = true
+    getLiveReport(selectedLive).then(rep => {
+      if (rep?.id !== selectedLive) throw new Error()
+      if (active) setLiveReport(rep)
+    }).catch(() => {
+      if (active) {
+        openLiveSession(null)
+        toast.error('Could not load live session report')
+      }
+    })
+    return () => { active = false }
+  }, [selectedLive, liveReport?.id, toast])
 
   const filtered = useMemo(() => {
     let out = rows.filter((i) => {
       const q = query.toLowerCase()
       const matchQ = !q || (i.title || '').toLowerCase().includes(q) || (i.target_role || '').toLowerCase().includes(q)
       const matchS = status === 'all' || i.status === status
-      return matchQ && matchS
+      return matchQ && matchS && matchesDate(i, date)
     })
     const val = (i) => {
       if (sort === 'score') return i.overall_score ?? -1
@@ -281,7 +284,7 @@ export default function InterviewHistory() {
     }
     out = out.sort((a, b) => val(b) - val(a))
     return out
-  }, [rows, query, status, sort])
+  }, [rows, query, status, sort, date])
 
   const toggleCompare = (id) => {
     setCompareIds((prev) => {
@@ -299,20 +302,6 @@ export default function InterviewHistory() {
     ]
   }, [compareIds, rows])
 
-  const openLiveSession = async (sessionId) => {
-    setLiveReport(null)
-    setLiveReportLoading(true)
-    try {
-      const rep = await getLiveReport(sessionId)
-      setLiveReport(rep)
-    } catch {
-      toast.error('Could not load live session report')
-      setLiveReport(null)
-    } finally {
-      setLiveReportLoading(false)
-    }
-  }
-
   const confirmRemove = async () => {
     if (!pendingDelete) return
     const { kind, item } = pendingDelete
@@ -327,7 +316,7 @@ export default function InterviewHistory() {
         toast.success(`Deleted "${item.title}"`)
       }
       setPendingDelete(null)
-      await load()
+      sources[kind].retry()
     } catch {
       toast.error('Could not delete item. Please try again.')
     } finally {
@@ -335,8 +324,8 @@ export default function InterviewHistory() {
     }
   }
 
-  const hasFilters = Boolean(query.trim()) || status !== 'all'
-  const clearFilters = () => { setQuery(''); setStatus('all') }
+  const hasFilters = Boolean(date || query.trim()) || status !== 'all'
+  const clearFilters = () => { setDate(''); setQuery(''); setStatus('all') }
   const completed = rows.filter((i) => i.status === 'completed').length
 
   return (
@@ -348,8 +337,8 @@ export default function InterviewHistory() {
             Interview History<span className="text-[var(--accent)]">.</span>
           </h1>
           <p className="text-[13.5px] text-[var(--text-2)] mt-2">
-            {rows.length || liveRows.length
-              ? `${rows.length} video ${rows.length === 1 ? 'analysis' : 'analyses'} (${completed} completed) · ${liveRows.length} live ${liveRows.length === 1 ? 'session' : 'sessions'}`
+            {sources.video.error || sources.live.error || sources.live.loading || sources.video.loading ? 'Session counts unavailable' : rows.length || sources.live.rows.length
+              ? `${rows.length} video ${rows.length === 1 ? 'analysis' : 'analyses'} (${completed} completed) · ${sources.live.rows.length} live ${sources.live.rows.length === 1 ? 'session' : 'sessions'}`
               : 'Track every video analysis and live mock interview'}
           </p>
         </div>
@@ -365,9 +354,13 @@ export default function InterviewHistory() {
         </div>
       </header>
 
-      {/* Tabs */}
+      <SourceStatus sources={sources}/>
+      <label className="flex flex-wrap items-center gap-3">Session date
+        <input type="date" className="max-w-full" value={date} onChange={e => setDate(e.target.value)}/>
+        {date && <button className="btn btn-secondary" onClick={() => setDate('')}>All dates</button>}
+      </label>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="inline-flex rounded-[12px] border border-[var(--border)] bg-[var(--surface-2)] p-1 gap-1" role="tablist">
+        <div className="inline-flex max-sm:flex-col rounded-[12px] border border-[var(--border)] bg-[var(--surface-2)] p-1 gap-1" role="tablist">
           <button
             type="button"
             role="tab"
@@ -379,7 +372,7 @@ export default function InterviewHistory() {
             style={tab === 'video' ? { background: 'var(--grad)', boxShadow: '0 4px 14px rgba(129,11,56,.35)' } : undefined}
           >
             <Video size={14} aria-hidden /> Video Analyses
-            <span className="text-[11px] opacity-80 tabular-nums">({rows.length})</span>
+            <span className="text-[11px] opacity-80 tabular-nums">({sources.video.error || sources.video.loading ? '—' : rows.length})</span>
           </button>
           <button
             type="button"
@@ -392,7 +385,7 @@ export default function InterviewHistory() {
             style={tab === 'live' ? { background: 'var(--grad)', boxShadow: '0 4px 14px rgba(129,11,56,.35)' } : undefined}
           >
             <Mic size={14} aria-hidden /> Live Sessions
-            <span className="text-[11px] opacity-80 tabular-nums">({liveRows.length})</span>
+            <span className="text-[11px] opacity-80 tabular-nums">({sources.live.error || sources.live.loading ? '—' : sources.live.rows.length})</span>
           </button>
         </div>
 
@@ -422,7 +415,7 @@ export default function InterviewHistory() {
                 aria-label="Search interviews"
               />
             </div>
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex flex-wrap items-center gap-2 max-sm:w-full max-sm:[&>select]:!w-full">
               <Filter size={14} className="text-[var(--text-3)] hidden sm:block" aria-hidden />
               <select className="!w-auto min-w-[150px]" value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Filter by status">
                 <option value="all">All statuses</option>
@@ -442,7 +435,7 @@ export default function InterviewHistory() {
 
           {/* Table / Mobile cards */}
           <div className="panel overflow-hidden">
-            {loading ? (
+            {error ? null : loading ? (
               <div className="p-5 space-y-3">
                 {[0, 1, 2, 3].map((i) => <div key={i} className="skeleton h-12" />)}
               </div>
@@ -492,7 +485,7 @@ export default function InterviewHistory() {
                           </div>
                         </div>
                         <span className={`badge shrink-0 ${i.status === 'completed' ? 'badge-green' : i.status === 'processing' ? 'badge-indigo' : i.status === 'failed' ? 'badge-red' : 'badge-gray'}`}>
-                          {i.status === 'completed' ? 'Completed' : i.status}
+                          {i.is_demo ? 'Sample' : i.status === 'completed' ? 'Completed' : i.status}
                         </span>
                       </div>
                       <div className="grid grid-cols-3 gap-2 rounded-xl p-2.5 bg-[var(--surface-2)] border border-[var(--border-2)]">
@@ -608,19 +601,19 @@ export default function InterviewHistory() {
       ) : (
         /* ---------- Live Sessions tab ---------- */
         <div className="panel overflow-hidden">
-          {loading ? (
+          {error ? null : loading ? (
             <div className="p-5 space-y-3">
               {[0, 1, 2].map((i) => <div key={i} className="skeleton h-12" />)}
             </div>
           ) : liveRows.length === 0 ? (
             <EmptyState
               icon={Mic}
-              title="No live sessions yet"
+              title={date ? "No completed live sessions on this date" : "No live sessions yet"}
               description="Complete a Live AI Interview to review your scores, feedback, and saved audio here."
               action={<Link to="/live-interview" className="btn btn-primary">Start Live Interview <ArrowRight size={15} aria-hidden /></Link>}
             />
           ) : (
-            <div className="table-wrap">
+            <div className="table-wrap live-list">
               <table className="data-table">
                 <thead>
                   <tr>
@@ -685,7 +678,7 @@ export default function InterviewHistory() {
       <LiveReportModal
         report={liveReport}
         loading={liveReportLoading}
-        onClose={() => { setLiveReport(null); setLiveReportLoading(false) }}
+        onClose={() => { setLiveReport(null); openLiveSession(null) }}
       />
 
       <ConfirmDialog

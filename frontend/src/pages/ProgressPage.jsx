@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react'
+import { formatDate } from '../utils'
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { TrendingUp, TrendingDown, Clapperboard, Award, ArrowRight, LineChart as LineChartIcon, Minus } from 'lucide-react'
-import { getProgress } from '../api'
+import { useSessions } from '../useSessions'
+import { summarize } from '../sessions'
+import SourceStatus from '../components/SourceStatus'
 import EmptyState from '../components/EmptyState'
 import { LineChart, Line, AreaChart, Area, ReferenceLine, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts'
 
@@ -29,6 +32,7 @@ function TrendCard({ title, subtitle, data, lines, domain, height = 190 }) {
     <div className="panel p-5">
       <p className="text-[14px] font-bold text-[var(--text)]">{title}</p>
       <p className="text-[11.5px] text-[var(--text-3)] mt-0.5 mb-3">{subtitle}</p>
+      <p>First → latest · {data[0][lines[0].key] ?? '—'} → {data.at(-1)[lines[0].key] ?? '—'}</p>
       <ResponsiveContainer width="100%" height={height}>
         <LineChart data={data} margin={{ top: 4, right: 8, bottom: 0, left: -22 }}>
           <CartesianGrid strokeDasharray="3 3" stroke="var(--border-2)" vertical={false} />
@@ -45,7 +49,7 @@ function TrendCard({ title, subtitle, data, lines, domain, height = 190 }) {
               strokeWidth={2.2}
               dot={{ r: 3.5, strokeWidth: 0, fill: l.color }}
               activeDot={{ r: 5 }}
-              connectNulls
+              isAnimationActive={false}
             />
           ))}
         </LineChart>
@@ -55,13 +59,20 @@ function TrendCard({ title, subtitle, data, lines, domain, height = 190 }) {
 }
 
 export default function ProgressPage() {
-  const [data, setData] = useState(null)
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    getProgress(30).then(setData).catch(() => setData(null)).finally(() => setLoading(false))
-  }, [])
-
+  const sources = useSessions()
+  const [choice, setChoice] = useState(null)
+  const live = choice ?? (!sources.video.loading && !summarize(sources.video.rows).scored.length && !!sources.live.rows.length)
+  const { loading, rows, error } = live ? sources.live : sources.video
+  const target = live ? '/live-interview' : '/analyze'
+  const controls = <div className="space-y-3 mb-6">
+    <SourceStatus sources={sources}/>
+    <div className="flex gap-3 flex-wrap">
+      <button aria-pressed={!live} className={'btn ' + (!live ? 'btn-primary' : 'btn-secondary')} onClick={() => setChoice(false)}>Video</button>
+      <button aria-pressed={live} className={'btn ' + (live ? 'btn-primary' : 'btn-secondary')} onClick={() => setChoice(true)}>Live</button>
+      <Link className="btn btn-secondary" to={target}>Practice again</Link>
+    </div>
+  </div>
+  if (error) return controls
   if (loading) {
     return (
       <div className="space-y-6 py-2">
@@ -72,11 +83,11 @@ export default function ProgressPage() {
     )
   }
 
-  const list = (data?.interviews || []).filter((i) => i.overall_score != null)
+  const list = summarize(rows).scored.slice(0,30).reverse()
   if (!list.length) {
     return (
       <div className="max-w-xl mx-auto anim-fade-up">
-        <header className="mb-6">
+        {controls}<header className="mb-6">
           <p className="kicker mb-2">Progress</p>
           <h1 className="display text-[28px] sm:text-[34px] text-[var(--text)]">Your Progress<span className="text-[var(--accent)]">.</span></h1>
           <p className="text-[13.5px] text-[var(--text-2)] mt-2">See how your interview performance changes over time.</p>
@@ -85,8 +96,8 @@ export default function ProgressPage() {
           <EmptyState
             icon={LineChartIcon}
             title="No progress data yet"
-            description="Complete your first interview analysis to start tracking your performance across every dimension."
-            action={<Link to="/analyze" className="btn btn-primary">Analyze Interview <ArrowRight size={15} /></Link>}
+            description={live ? 'Finish a live interview to track your scores.' : 'Analyze a recording with clear speech. Sample reports are excluded.'}
+            action={<Link to={target} className="btn btn-primary">Start practice <ArrowRight size={15} /></Link>}
           />
         </div>
       </div>
@@ -98,15 +109,17 @@ export default function ProgressPage() {
   const best = Math.max(...scores)
   const first = scores[0]
   const last = scores[scores.length - 1]
-  const improvement = last - first
+  const improvement = Number((last - first).toFixed(1))
   const ImpIcon = improvement > 0 ? TrendingUp : improvement < 0 ? TrendingDown : Minus
   const impTone = improvement > 0 ? 'var(--success)' : improvement < 0 ? 'var(--error)' : undefined
 
   const series = list.map((i, idx) => ({
     name: `#${idx + 1}`,
-    full: i.title,
-    score: i.overall_score != null ? Math.round(i.overall_score) : null,
+    full: i.title || 'Live #' + i.id,
+    score: i.overall_score,
     comm: i.communication_score != null ? Math.round(i.communication_score) : null,
+    technical: i.technical_score,
+    delivery: i.speech_score,
     answer: i.answer_quality_score != null ? Math.round(i.answer_quality_score) : null,
     filler: i.filler_rate != null ? Math.round(i.filler_rate * 10) / 10 : null,
     pace: i.words_per_minute != null ? Math.round(i.words_per_minute) : null,
@@ -114,14 +127,15 @@ export default function ProgressPage() {
 
   return (
     <div className="space-y-6 anim-fade-up">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+      {controls}<header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="kicker mb-2">Progress</p>
           <h1 className="display text-[28px] sm:text-[34px] text-[var(--text)]">
             Your Progress<span className="text-[var(--accent)]">.</span>
           </h1>
           <p className="text-[13.5px] text-[var(--text-2)] mt-2">
-            Performance across your {list.length} completed {list.length === 1 ? 'analysis' : 'analyses'}
+            Latest {list.length} scored {live ? 'live' : 'video'} sessions · {formatDate(list[0].created_at)} – {formatDate(list.at(-1).created_at)}
+            {list.length === 1 && ' · Complete another session in this mode to measure change.'}
           </p>
         </div>
         <Link to="/history" className="btn btn-secondary">
@@ -132,13 +146,13 @@ export default function ProgressPage() {
       {/* Metric band */}
       <div className="panel overflow-hidden">
         <div className="grid grid-cols-2 xl:grid-cols-4 divide-x divide-y xl:divide-y-0 divide-[var(--border-2)] [&>*]:border-t-0">
-          <Kpi label="Interviews" value={list.length} sub="Completed analyses" icon={Clapperboard} />
-          <Kpi label="Average Score" value={Math.round(avg)} sub={`Across ${list.length} interviews`} icon={TrendingUp} />
-          <Kpi label="Best Score" value={Math.round(best)} sub={series.find((s) => Math.round(s.score ?? 0) === Math.round(best))?.full || ''} icon={Award} tone="var(--success)" />
+          <Kpi label="Interviews" value={list.length} sub="Scored sessions" icon={Clapperboard} />
+          <Kpi label="Average Score" value={avg.toFixed(1)} sub={`Across ${list.length} interviews`} icon={TrendingUp} />
+          <Kpi label="Best Score" value={best} sub={series.find((s) => s.score === best)?.full || ''} icon={Award} tone="var(--success)" />
           <Kpi
             label="Improvement"
-            value={`${improvement > 0 ? '+' : ''}${Math.round(improvement)}`}
-            sub={`First ${Math.round(first)} → Latest ${Math.round(last)}`}
+            value={list.length < 2 ? "—" : `${improvement > 0 ? '+' : ''}${improvement.toFixed(1)}`}
+            sub={`First ${first} → Latest ${last}`}
             icon={ImpIcon}
             tone={impTone}
           />
@@ -154,7 +168,7 @@ export default function ProgressPage() {
           </div>
           <span className={`badge ${improvement > 0 ? 'badge-green' : improvement < 0 ? 'badge-red' : 'badge-gray'}`}>
             <ImpIcon size={11} />
-            {improvement > 0 ? 'Improving' : improvement < 0 ? 'Declining' : 'Stable'}
+            {list.length < 2 ? 'Baseline' : improvement > 0 ? 'Improving' : improvement < 0 ? 'Declining' : 'Stable'}
           </span>
         </div>
         <ResponsiveContainer width="100%" height={280}>
@@ -183,6 +197,7 @@ export default function ProgressPage() {
             />
             <Area
               type="monotone"
+              isAnimationActive={false}
               dataKey="score"
               name="Overall Score"
               stroke="#c2144f"
@@ -198,7 +213,10 @@ export default function ProgressPage() {
       {/* Secondary trends */}
       <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
         <TrendCard title="Communication" subtitle="Score per interview" data={series} lines={[{ key: 'comm', name: 'Communication', color: '#c2144f' }]} />
-        <TrendCard title="Answer Quality" subtitle="Score per interview" data={series} lines={[{ key: 'answer', name: 'Answers', color: '#dcc3aa' }]} />
+        {live ? <>
+          <TrendCard title="Technical" subtitle="Score per interview" data={series} lines={[{ key: 'technical', name: 'Technical', color: 'var(--accent-2)' }]} />
+          <TrendCard title="Delivery" subtitle="Score per interview" data={series} lines={[{ key: 'delivery', name: 'Delivery', color: 'var(--accent-strong)' }]} />
+        </> : <><TrendCard title="Answer Quality" subtitle="Score per interview" data={series} lines={[{ key: 'answer', name: 'Answers', color: '#dcc3aa' }]} />
         <TrendCard
           title="Filler Words"
           subtitle="Fillers per minute — lower is better"
@@ -206,6 +224,7 @@ export default function ProgressPage() {
           lines={[{ key: 'filler', name: 'Filler rate (/min)', color: '#e2a552' }]}
           domain={[0, 'auto']}
         />
+        </>}
         <TrendCard
           title="Speaking Pace"
           subtitle="Words per minute"
@@ -216,7 +235,7 @@ export default function ProgressPage() {
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-dashed border-[var(--border-strong)] px-5 py-4">
-        <p className="text-[12.5px] text-[var(--text-2)]">Want to compare two interviews side by side?</p>
+        <p className="text-[12.5px] text-[var(--text-2)]">{live ? 'Review your recorded answers and feedback.' : 'Want to compare two interviews side by side?'}</p>
         <Link to="/history" className="btn btn-secondary btn-sm">Open History <ArrowRight size={14} /></Link>
       </div>
     </div>

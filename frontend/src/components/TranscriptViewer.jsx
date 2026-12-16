@@ -1,20 +1,18 @@
 import { useState } from 'react'
 import { formatTimecode } from '../utils'
 
-const FILLER_WORDS = ['um', 'uh', 'like', 'basically', 'actually', 'you know', 'i mean', 'so', 'hmm', 'er']
-
-function renderSegmentText(text, fillersInWindow) {
-  // fillersInWindow: [{word}] ordered by occurrence
-  if (!fillersInWindow?.length) return text
-  let out = text
-  for (const f of fillersInWindow) {
-    const word = f.word?.toLowerCase()
+function renderSegmentText(text, fillers) {
+  const parts = []
+  let offset = 0
+  for (const { word } of fillers) {
     if (!word) continue
-    // Replace the first case-insensitive occurrence of the full phrase
-    const re = new RegExp(`\\b${word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i')
-    out = out.replace(re, (m) => `<mark>${m}</mark>`)
+    const index = text.toLowerCase().indexOf(word.toLowerCase(), offset)
+    if (index < 0) continue
+    parts.push(text.slice(offset, index))
+    offset = index + word.length
+    parts.push(<mark key={index} className="bg-[var(--warn-bg)] text-[var(--warn)] font-semibold rounded px-1">{text.slice(index, offset)}</mark>)
   }
-  return out
+  return [...parts, text.slice(offset)]
 }
 
 export default function TranscriptViewer({ segments = [], fillerInstances = [], onSeek, activeTime }) {
@@ -34,7 +32,7 @@ export default function TranscriptViewer({ segments = [], fillerInstances = [], 
           const windowFillers = (fillerInstances || []).filter(
             (f) => f.start >= (seg.start || 0) - 1 && f.start <= (seg.end || seg.start || 0) + 1
           )
-          const html = renderSegmentText(seg.text || '', windowFillers)
+          const content = renderSegmentText(seg.text || '', windowFillers)
           const isActive = activeTime != null && (seg.start || 0) <= activeTime && activeTime <= (seg.end || seg.start || 0)
           return (
             <button
@@ -50,8 +48,7 @@ export default function TranscriptViewer({ segments = [], fillerInstances = [], 
                 {formatTimecode(seg.start)}
               </span>
               <span className="text-[13px] leading-relaxed text-[var(--text-2)]"
-                dangerouslySetInnerHTML={{ __html: html.replace(/\n/g, ' ').replace(/<mark>/g, '<mark class="bg-[var(--warn-bg)] text-[var(--warn)] font-semibold rounded px-1 border border-[var(--warn)]/25">') }}
-              />
+              >{content}</span>
             </button>
           )
         })}

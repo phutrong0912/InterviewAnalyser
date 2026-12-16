@@ -1,8 +1,9 @@
 import axios from 'axios'
+import { apiOrigin, checkApiResponse } from './api/config'
 
 // Empty locally (uses Vite/serve_frontend /api proxy).
 // On Vercel, set VITE_API_URL to your deployed backend origin (e.g. https://your-backend.hf.space).
-const API_ORIGIN = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '')
+const API_ORIGIN = apiOrigin(import.meta.env.VITE_API_URL)
 
 export const apiUrl = (path) => {
   if (!path) return ''
@@ -23,14 +24,14 @@ api.interceptors.request.use((config) => {
   return config
 })
 
-api.interceptors.response.use(undefined, (error) => {
+api.interceptors.response.use(checkApiResponse, (error) => {
   if (error.response?.status === 401 && !error.config?.url?.startsWith('/auth/')) {
     window.dispatchEvent(new Event('iq-session-expired'))
   }
   return Promise.reject(error)
 })
 
-export const uploadInterview = async (file, meta = {}) => {
+export const uploadInterview = async (file, meta = {}, signal) => {
   const formData = new FormData()
   formData.append('file', file)
   if (meta.title) formData.append('title', meta.title)
@@ -39,13 +40,14 @@ export const uploadInterview = async (file, meta = {}) => {
   if (meta.experience_level) formData.append('experience_level', meta.experience_level)
   if (meta.job_description) formData.append('job_description', meta.job_description)
   const res = await api.post('/interviews/upload', formData, {
+    signal,
     headers: { 'Content-Type': 'multipart/form-data' },
   })
   return res.data
 }
 
-export const analyzeInterview = async (id) => {
-  const res = await api.post(`/interviews/${id}/analyze`)
+export const analyzeInterview = async (id, signal) => {
+  const res = await api.post(`/interviews/${id}/analyze`, null, { signal })
   return res.data
 }
 

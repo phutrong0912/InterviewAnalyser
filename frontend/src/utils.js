@@ -1,4 +1,4 @@
-function parseIso(iso) {
+export function parseIso(iso) {
   if (!iso) return null
   const s = String(iso).trim()
   // Backend stores naive UTC timestamps (datetime.utcnow) without a trailing Z.

@@ -703,3 +703,39 @@
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .cta-shine { animation: none; }
 }
+
+/* Practice controls need room for the bottom dock and the virtual keyboard. */
+body { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 3px; }
+.coach-thread { height: calc(100dvh - 12rem); min-height: 26rem; }
+.chat-scroll { min-height: 0; overflow-wrap: anywhere; }
+@media (max-width: 1023px) {
+  #main-content > div { padding-bottom: calc(6rem + env(safe-area-inset-bottom)); }
+  button, .btn, .bottom-nav-link, select, input:not([type="checkbox"],[type="radio"]) { min-height: 48px; }
+  button, .bottom-nav-link { min-width: 48px; }
+  .live-actions {
+    position: sticky;
+    z-index: 25;
+    bottom: calc(4.5rem + env(safe-area-inset-bottom));
+    padding-block: 8px;
+    background: var(--surface);
+  }
+  body:has(textarea:focus) .bottom-nav { display: none; }
+  .live-actions:where(body:has(textarea:focus) *) { bottom: 0; }
+  textarea { scroll-margin-bottom: 10rem; }
+  .coach-thread header { flex-wrap: wrap; }
+  .coach-thread { height: calc(100dvh - 11rem - env(safe-area-inset-bottom)); }
+}
+
+:root:not(.light) .badge-indigo,
+:root:not(.light) .text-\[var\(--accent\)\] { color: #ff80a9; }
+.light { --success: #19643a; --warn: #80500c; }
+@media (max-width: 767px) {
+  .live-list :is(table, tbody, tr, td) { display: block; min-width: 0; width: 100%; }
+  .live-list thead { display: none; }
+  .live-list tr { padding: 1rem; border-bottom: 1px solid var(--border); }
+  .live-list td { border: 0; padding: .3rem 0; }
+  .live-list td:nth-child(4)::before { content: 'Overall · '; }
+  .live-list td:nth-child(5)::before { content: 'Technical · '; }
+  .live-list td:nth-child(6)::before { content: 'Speech · '; }
+}

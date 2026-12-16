@@ -53,7 +53,7 @@ export function AuthProvider({ children }) {
         <div className="panel p-6 max-w-sm w-full text-center space-y-3">
           <p className="text-[15px] font-bold text-[var(--text)]" role="alert">Could not connect to InterviewIQ.</p>
           <p className="text-[12.5px] text-[var(--text-3)] leading-relaxed">
-            The backend may still be starting up or needs to be redeployed with the latest auth API.
+            We could not verify your session. Check your connection and try again in a moment.
           </p>
           <button type="button" className="btn btn-primary w-full justify-center mt-2" onClick={() => {
             setSlow(false)

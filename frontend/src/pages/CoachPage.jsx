@@ -1,17 +1,18 @@
+import useDialogFocus from '../useDialogFocus'
 import { useLocation } from 'react-router-dom'
 import { preferredLanguage } from '../language'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   MessagesSquare, Send, Plus, Mic, MicOff, Square, Volume2, VolumeX,
-  PanelLeftOpen, PanelLeftClose, Trash2, Sparkles, Link2, X, Bot, User,
-  Lightbulb, ListChecks, GraduationCap, MessageCircleQuestion, PenLine, RotateCcw,
+  PanelLeftClose, Trash2, Sparkles, Link2, X, Bot, User,
+  Lightbulb, ListChecks, GraduationCap, MessageCircleQuestion, PenLine,
 } from 'lucide-react'
 import {
   createCoachSession, listCoachSessions, getCoachSession, deleteCoachSession,
   coachTalk, attachCoachAnalysis, getCoachContext,
 } from '../api/coach'
 import { timeAgo } from '../utils'
-import EmptyState from '../components/EmptyState'
+import LeaveGuard from '../components/LeaveGuard'
 
 /* ------------------------------ rendering -------------------------------- */
 
@@ -129,7 +130,16 @@ const VI_STARTERS = [
 
 export default function CoachPage() {
   const language = preferredLanguage()
-  const practiceDraft = useLocation().state?.practiceDraft
+  const { state } = useLocation()
+  const practiceDraft = typeof state?.practiceDraft === 'string' ? state.practiceDraft : ''
+  const [source, setSource] = useState(() => {
+    const ref = state?.source
+    return ['live', 'video'].includes(ref?.kind) && Number.isSafeInteger(ref.id) && ref.id > 0 ? ref : null
+  })
+  const busy = useRef(false)
+  const follow = useRef(true)
+  const sequence = useRef(0)
+  const [historyError, setHistoryError] = useState(false)
   const [sessions, setSessions] = useState([])
   const [activeId, setActiveId] = useState(null)
   const [messages, setMessages] = useState([])
@@ -137,6 +147,8 @@ export default function CoachPage() {
   const [sending, setSending] = useState(false)
   const [sidebarOpen, setSidebarOpen] = useState(false)
   const [attachOpen, setAttachOpen] = useState(false)
+  const attachmentDialog = useDialogFocus(attachOpen, () => setAttachOpen(false))
+  const drawer = useDialogFocus(sidebarOpen, () => setSidebarOpen(false))
   const [ctx, setCtx] = useState(null)
   const [snapshot, setSnapshot] = useState(null)
   const [practiceActive, setPracticeActive] = useState(false)
@@ -150,50 +162,63 @@ export default function CoachPage() {
   const recogRef = useRef(null)
   const finalBufRef = useRef('')
   const speakRepliesRef = useRef(false)
-  speakRepliesRef.current = speakReplies
+  useEffect(() => { speakRepliesRef.current = speakReplies }, [speakReplies])
 
   const loadSession = useCallback(async (id) => {
     try {
+      if (busy.current) return
+      const version = ++sequence.current
       const d = await getCoachSession(id)
+      if (version !== sequence.current) return
+      follow.current = true
+      setSource(null)
       setActiveId(id)
       setMessages(d.messages || [])
-      setSnapshot(d.snapshot || null)
+      setSnapshot(d.snapshot && { ...d.snapshot, kind: d.snapshot_source_kind })
       setPracticeActive(!!d.practice_active)
     } catch {
       setError('Could not load that conversation.')
     }
   }, [])
 
-  /* ---------- sessions bootstrap ---------- */
-  useEffect(() => {
-    listCoachSessions()
-      .then((d) => {
-        const list = d.sessions || []
-        setSessions(list)
-        if (list.length && !practiceDraft) loadSession(list[0].id)
-      })
-      .catch(() => {})
-  }, [loadSession, practiceDraft])
-
-  const newChat = useCallback(async () => {
-    setError('')
+  const refreshSessions = useCallback(async (restore = false) => {
+    const version = sequence.current
     try {
-      const d = await createCoachSession()
-      setActiveId(d.session_id)
-      setMessages([])
-      setSnapshot(null)
-      setPracticeActive(false)
-      setSessions((s) => [{ id: d.session_id, title: d.title, updated_at: new Date().toISOString(), message_count: 0 }, ...s])
-      inputRef.current?.focus()
-    } catch {
-      setError('Could not start a new chat. Is the backend running?')
-    }
+      const d = await listCoachSessions()
+      if (!Array.isArray(d.sessions)) throw new Error()
+      setHistoryError(false)
+      setSessions(d.sessions)
+      if (restore && d.sessions.length && !practiceDraft && version === sequence.current) loadSession(d.sessions[0].id)
+    } catch { setHistoryError(true) }
+  }, [loadSession, practiceDraft])
+  useEffect(() => { refreshSessions(true) }, [refreshSessions])
+
+  const newChat = useCallback(() => {
+    if (busy.current) return
+    sequence.current++
+    recogRef.current?.stop()
+    window.speechSynthesis?.cancel()
+    setError('')
+    setSource(null)
+    setActiveId(null)
+    setMessages([])
+    setSnapshot(null)
+    setPracticeActive(false)
+    setSidebarOpen(false)
+    inputRef.current?.focus()
   }, [])
+
+  const ensureSession = useCallback(async () => {
+    if (activeId) return activeId
+    const d = await createCoachSession()
+    setActiveId(d.session_id)
+    return d.session_id
+  }, [activeId])
 
   /* ---------- scroll to bottom ---------- */
   useEffect(() => {
     const el = scrollRef.current
-    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' })
+    if (el && follow.current) el.scrollTop = el.scrollHeight
   }, [messages, sending])
 
   /* ---------- speech synthesis for replies ---------- */
@@ -257,56 +282,75 @@ export default function CoachPage() {
   /* ---------- send ---------- */
   const send = useCallback(async (raw) => {
     const text = (raw ?? input).trim()
-    if (!text || sending) return
-    recogRef.current?.stop()
-    setInput('')
+    if (!text || busy.current) return
+    busy.current = true
+    sequence.current++
+    if (recogRef.current) {
+      recogRef.current.onresult = null
+      recogRef.current.stop()
+    }
     setSending(true)
     setError('')
-    setMessages((m) => [...m, { role: 'user', content: text }])
+    setInput(text)
     try {
-      if (!activeId) {
-        const d = await createCoachSession()
-        setActiveId(d.session_id)
-        setSessions((s) => [{ id: d.session_id, title: d.title, updated_at: new Date().toISOString(), message_count: 0 }, ...s])
-        const res = await coachTalk(d.session_id, text, language)
-        setMessages((m) => [...m, { role: 'coach', content: res.reply }])
-        setPracticeActive(res.practice_active)
-        listCoachSessions().then((d2) => setSessions(d2.sessions || [])).catch(() => {})
-      } else {
-        const res = await coachTalk(activeId, text, language)
-        setMessages((m) => [...m, { role: 'coach', content: res.reply }])
-        setPracticeActive(res.practice_active)
-        listCoachSessions().then((d2) => setSessions(d2.sessions || [])).catch(() => {})
-      }
+      const id = await ensureSession()
+      const res = await coachTalk(id, text, language)
+      setMessages(m => [...m, { role: 'user', content: text }, { role: 'coach', content: res.reply }])
+      setPracticeActive(res.practice_active)
+      setInput('')
+      setSource(null)
+      refreshSessions()
     } catch (e) {
-      setError(e?.response?.data?.detail || 'The coach could not reply. Please try again.')
+      const detail = e.response?.data?.detail
+      setError(typeof detail === 'string' ? detail : 'Delivery unconfirmed. Check the conversation before sending again.')
     } finally {
+      busy.current = false
       setSending(false)
-      inputRef.current?.focus()
     }
-  }, [input, sending, activeId, language])
+  }, [input, language, ensureSession, refreshSessions])
 
   /* ---------- attach an existing analysis ---------- */
   useEffect(() => {
     if (attachOpen && !ctx) {
-      getCoachContext().then(setCtx).catch(() => setError('Could not load your analyses.'))
+      let active = true
+      getCoachContext().then(data => {
+        if (!Array.isArray(data?.live) || !Array.isArray(data?.video)) throw new Error()
+        if (active) setCtx(data)
+      }).catch(() => {
+        if (active) {
+          setAttachOpen(false)
+          setError('Could not load your analyses. Open Attach analysis to retry.')
+        }
+      })
+      return () => { active = false }
     }
   }, [attachOpen, ctx])
 
   const attach = async (kind, id) => {
-    if (!activeId) { await newChat() }
+    if (busy.current || !['video','live'].includes(kind) || !Number.isSafeInteger(id) || id <= 0) return
+    busy.current = true
+    sequence.current++
+    setSending(true)
+    setError('')
     try {
-      const d = await attachCoachAnalysis(activeId, kind, id)
+      const d = await attachCoachAnalysis(await ensureSession(), kind, id)
+      setSource(null)
+      refreshSessions()
       setMessages(d.messages || [])
-      setSnapshot(d.snapshot || null)
+      setSnapshot(d.snapshot && { ...d.snapshot, kind: d.snapshot_source_kind })
       setAttachOpen(false)
     } catch (e) {
+      setAttachOpen(false)
       setError(e?.response?.data?.detail || 'Could not attach that analysis.')
+    } finally {
+      busy.current = false
+      setSending(false)
     }
   }
 
   const removeSession = async (e, id) => {
     e.stopPropagation()
+    if (!window.confirm('Delete this conversation permanently?')) return
     try {
       await deleteCoachSession(id)
       const remaining = sessions.filter((s) => s.id !== id)
@@ -318,18 +362,15 @@ export default function CoachPage() {
     } catch { setError('Could not delete that conversation.') }
   }
 
-  const refreshSessions = useCallback(() => {
-    listCoachSessions().then((d) => setSessions(d.sessions || [])).catch(() => {})
-  }, [])
-  useEffect(() => { refreshSessions() }, [refreshSessions])
-
   const empty = messages.length === 0
 
   return (
     <div className="anim-fade-up">
+      <LeaveGuard when={!!input || sending} message="Leaving may discard your unsent message."/>
+      {historyError && <p role="alert">Conversation history unavailable. <button className="btn btn-secondary" onClick={() => refreshSessions()}>Retry</button></p>}
       <div className="grid lg:grid-cols-4 gap-5 items-stretch">
         {/* ---------------- Sidebar (desktop) / drawer (mobile) ---------------- */}
-        <aside className={`lg:col-span-1 lg:flex flex-col ${sidebarOpen ? 'fixed inset-0 z-50 flex' : 'hidden'}`}>
+        <aside ref={drawer} className={`lg:col-span-1 lg:flex flex-col ${sidebarOpen ? 'fixed inset-0 z-50 flex' : 'hidden'}`}>
           {sidebarOpen && <div className="absolute inset-0 bg-black/70" onClick={() => setSidebarOpen(false)} />}
           <div className={`relative flex flex-col w-full max-w-[300px] lg:max-w-none h-full lg:h-auto panel p-3 ${sidebarOpen ? 'ml-auto' : ''}`}>
             <div className="flex items-center justify-between mb-2 px-1">
@@ -340,23 +381,22 @@ export default function CoachPage() {
               <Plus size={14} /> New chat
             </button>
             <div className="flex-1 lg:max-h-[430px] overflow-y-auto space-y-1 pr-0.5">
-              {sessions.length === 0 && (
+              {!historyError && sessions.length === 0 && (
                 <p className="text-[12px] text-[var(--text-3)] px-2 py-4">No conversations yet.</p>
               )}
               {sessions.map((s) => (
                 <div
                   key={s.id}
-                  onClick={() => { loadSession(s.id); setSidebarOpen(false) }}
                   className={`group flex items-center gap-2 px-2.5 py-2 rounded-[10px] cursor-pointer border transition-colors ${s.id === activeId ? '' : 'border-transparent hover:bg-[var(--accent-bg-2)]'}`}
                   style={s.id === activeId ? { background: 'var(--accent-bg)', borderColor: 'rgba(194,20,79,.28)' } : undefined}
                 >
                   <MessagesSquare size={13} className="shrink-0 text-[var(--text-3)]" />
-                  <div className="min-w-0 flex-1">
+                  <button disabled={sending} onClick={() => { loadSession(s.id); setSidebarOpen(false) }} className="min-w-0 flex-1 text-left">
                     <p className="text-[12.5px] font-semibold text-[var(--text)] truncate">{s.title || 'New chat'}</p>
                     <p className="text-[10.5px] text-[var(--text-3)]">{timeAgo(s.updated_at)} · {s.message_count} msg</p>
-                  </div>
-                  <button onClick={(e) => removeSession(e, s.id)}
-                    className="opacity-0 group-hover:opacity-100 p-1 rounded text-[var(--text-3)] hover:text-[var(--error)] transition-all"
+                  </button>
+                  <button disabled={sending} onClick={(e) => removeSession(e, s.id)}
+                    className="lg:opacity-0 focus-visible:opacity-100 group-hover:opacity-100 p-1 rounded text-[var(--text-3)] hover:text-[var(--error)] transition-all"
                     aria-label="Delete conversation"><Trash2 size={12.5} /></button>
                 </div>
               ))}
@@ -365,7 +405,7 @@ export default function CoachPage() {
         </aside>
 
         {/* ---------------- Chat column ---------------- */}
-        <section className="lg:col-span-3 panel-focus relative overflow-hidden flex flex-col min-h-[560px] lg:min-h-[620px]">
+        <section className="lg:col-span-3 panel-focus relative overflow-hidden flex flex-col coach-thread min-w-0">
           <span className="glow-burgundy -top-20 -right-16 w-64 h-64 opacity-50" aria-hidden />
 
           {/* Header */}
@@ -382,11 +422,6 @@ export default function CoachPage() {
                 {sending ? 'typing…' : practiceActive ? 'practice in progress — answer whenever ready' : 'your personal interview mentor'}
               </p>
             </div>
-            {snapshot && (
-              <span className="hidden sm:inline-flex badge badge-green" title="A completed analysis is attached">
-                <Link2 size={10.5} /> Analysis attached
-              </span>
-            )}
             <button
               onClick={() => setSpeakReplies((v) => !v)}
               className={`p-2 rounded-full transition-colors ${speakReplies ? 'text-[var(--accent)] bg-[var(--accent-bg)]' : 'text-[var(--text-3)] hover:text-[var(--text)] hover:bg-[var(--accent-bg-2)]'}`}
@@ -396,9 +431,9 @@ export default function CoachPage() {
               {speakReplies ? <Volume2 size={16} /> : <VolumeX size={16} />}
             </button>
             <button onClick={() => setAttachOpen(true)}
-              className="hidden sm:inline-flex btn btn-ghost btn-sm"
+              className="btn btn-ghost btn-sm" aria-label="Attach analysis"
               title="Discuss one of your completed analyses">
-              <Link2 size={14} /> Attach analysis
+              <Link2 size={14} /> <span className="hidden sm:inline">Attach analysis</span>
             </button>
             <button onClick={newChat} className="btn btn-secondary btn-sm" title="Start a new conversation">
               <Plus size={14} /> <span className="hidden sm:inline">New</span>
@@ -408,10 +443,18 @@ export default function CoachPage() {
             </button>
           </header>
 
-          {/* Messages / empty state */}
-          <div ref={scrollRef} className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-4 chat-scroll">
+          <div className="relative flex gap-2 flex-wrap items-center px-4 py-2 text-xs border-b border-[var(--border)]">
+            <strong>{activeId ? 'Chat #' + activeId : 'New chat'}</strong>
+            {snapshot && <span>Attached · {snapshot.kind} #{snapshot.id}</span>}
+            {source && <button className="btn btn-secondary btn-sm" onClick={() => attach(source.kind, source.id)}>Attach {source.kind} #{source.id}</button>}
+            {(source || snapshot) && <button className="underline" onClick={newChat}>Clear context in new chat</button>}
+            {practiceDraft && input && !messages.some(m => m.role === 'user') && <span>Practice draft · Edit before sending</span>}
+          </div>
+          <div ref={scrollRef} onScroll={({currentTarget: el}) => {
+            follow.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+          }} className="relative z-10 flex-1 overflow-y-auto px-4 sm:px-6 py-5 space-y-4 chat-scroll">
             {empty ? (
-              <div className="h-full flex flex-col items-center justify-center text-center px-4">
+              <div className="min-h-full flex flex-col items-center justify-center text-center px-4">
                 <div className="relative mb-5">
                   <span className="absolute -inset-4 rounded-full pointer-events-none"
                     style={{ background: 'radial-gradient(closest-side, rgba(129,11,56,.4), transparent 72%)' }} aria-hidden />
@@ -429,7 +472,7 @@ export default function CoachPage() {
                 </p>
                 <div className="mt-6 grid sm:grid-cols-2 gap-2 max-w-xl w-full">
                   {(language === 'vi-VN' ? VI_STARTERS : STARTERS).map(({ icon: Icon, text }) => (
-                    <button key={text} onClick={() => send(text)}
+                    <button key={text} disabled={sending || !!input} onClick={() => setInput(text)}
                       className="flex items-start gap-2.5 text-left px-3.5 py-3 rounded-xl border transition-all hover:-translate-y-0.5"
                       style={{ borderColor: 'var(--border-2)', background: 'var(--surface-2)' }}>
                       <Icon size={14} className="shrink-0 mt-0.5 text-[var(--accent)]" />
@@ -458,7 +501,7 @@ export default function CoachPage() {
           {/* Composer */}
           <div className="relative z-10 border-t border-[var(--border-2)] px-4 sm:px-5 py-3.5">
             {error && (
-              <p className="text-[12px] text-[var(--error)] flex items-center gap-1.5 mb-2">
+              <p role="alert" className="text-[12px] text-[var(--error)] flex items-center gap-1.5 mb-2">
                 <X size={13} /> {error}
               </p>
             )}
@@ -470,7 +513,7 @@ export default function CoachPage() {
             )}
             <div className="flex items-end gap-2">
               <button
-                onClick={toggleMic}
+                disabled={sending} onClick={toggleMic}
                 className={`p-3 rounded-[10px] border transition-all shrink-0 ${listening ? 'animate-pulse' : ''}`}
                 style={listening
                   ? { background: 'var(--accent)', borderColor: 'var(--accent)', color: '#fff', boxShadow: '0 0 18px rgba(194,20,79,.55)' }
@@ -481,18 +524,18 @@ export default function CoachPage() {
                 {listening ? <Square size={15} /> : <Mic size={15} />}
               </button>
               <textarea
-                ref={inputRef}
+                ref={inputRef} readOnly={sending} maxLength={8000}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault()
                     send()
                   }
                 }}
                 placeholder={practiceActive ? 'Type your answer — or ask the coach anything…' : 'Type anything — ask, vent, practice…'}
-                rows={1}
-                className="flex-1 resize-none min-h-[42px] max-h-[140px] py-2.5"
+                rows={practiceDraft && input ? 4 : 2}
+                className="flex-1 min-w-0 resize-none min-h-[42px] max-h-[140px] py-2.5"
                 aria-label="Message your AI coach"
               />
               <button
@@ -505,7 +548,7 @@ export default function CoachPage() {
               </button>
             </div>
             <p className="text-[10.5px] text-[var(--text-3)] mt-2">
-              Enter to send · Shift+Enter for a new line · runs locally, nothing leaves your machine
+              Enter to send · Shift+Enter for a new line
             </p>
           </div>
         </section>
@@ -515,7 +558,7 @@ export default function CoachPage() {
 
       {/* ---------------- Attach-analysis modal ---------------- */}
       {attachOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" ref={attachmentDialog} role="dialog" aria-label="Attach analysis" aria-modal="true">
           <div className="absolute inset-0 bg-black/70 backdrop-blur-[2px]" onClick={() => setAttachOpen(false)} />
           <div className="relative panel p-5 w-full max-w-md max-h-[80vh] overflow-y-auto anim-fade-up">
             <div className="flex items-center justify-between mb-3">
@@ -523,7 +566,7 @@ export default function CoachPage() {
               <button onClick={() => setAttachOpen(false)} className="p-1.5 text-[var(--text-3)] hover:text-[var(--text)]" aria-label="Close"><X size={16} /></button>
             </div>
             <p className="text-[12px] text-[var(--text-3)] mb-4">
-              The coach will read the results and use them to guide the conversation.
+              Choose from your last 15 completed sessions of each type. The coach will use the selected report in this chat.
             </p>
             {!ctx ? (
               <div className="py-6 flex justify-center"><span className="spinner w-6 h-6" /></div>

@@ -1,6 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Sun, Moon, Monitor, Trash2, Check, Palette, SlidersHorizontal, Database, UserRound } from 'lucide-react'
-import { useTheme } from '../App'
+import { useTheme } from '../theme'
 import api, { getInterviews, deleteInterview } from '../api'
 import { accountError, useAuth } from '../account'
 import { setPendingFile } from '../uploadStore'
@@ -78,7 +78,11 @@ function AccountPanel() {
   const [pending, setPending] = useState(null)
   const [error, setError] = useState('')
 
+  const [failedAction, setFailedAction] = useState('')
+  const problem = action => failedAction === action && error && <span role="alert" className="text-sm text-[var(--error)]">{error}</span>
   const save = async (action, perform) => {
+    if (pending) return
+    setFailedAction(action)
     setPending(action)
     setError('')
     try {
@@ -123,6 +127,7 @@ function AccountPanel() {
         <form className="grid content-start gap-3" onSubmit={saveProfile}>
           <label className="grid gap-1.5">
             Display name
+            {problem('profile')}
             <input name="name" autoComplete="name" defaultValue={user.name} required maxLength={80} />
           </label>
           <button className="btn btn-secondary justify-self-start" disabled={Boolean(pending)}>Save profile</button>
@@ -130,6 +135,7 @@ function AccountPanel() {
         <form className="grid gap-3" onSubmit={changePassword}>
           <label className="grid gap-1.5">
             Current password
+            {problem('password')}
             <input name="current_password" type="password" autoComplete="current-password" required maxLength={128} />
           </label>
           <label className="grid gap-1.5">
@@ -138,7 +144,7 @@ function AccountPanel() {
           </label>
           <button className="btn btn-secondary justify-self-start" disabled={Boolean(pending)}>Change password</button>
         </form>
-        {error && <p className="text-sm text-[var(--error)] md:col-span-2" role="alert">{error}</p>}
+        {problem('logout')}
         <button type="button" className="btn btn-secondary justify-self-start" onClick={signOut} disabled={Boolean(pending)}>
           {pending === 'logout' ? 'Signing out…' : 'Sign out'}
         </button>
@@ -158,6 +164,12 @@ export default function SettingsPage() {
   const [busy, setBusy] = useState(false)
   const [cleared, setCleared] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
+
+  useEffect(() => {
+    if (!cleared) return
+    const timer = setTimeout(() => setCleared(false), 3000)
+    return () => clearTimeout(timer)
+  }, [cleared])
 
   const saveDefaults = (next) => {
     const merged = { ...defaults, ...next }
@@ -193,7 +205,6 @@ export default function SettingsPage() {
       setCleared(true)
       setConfirmOpen(false)
       toast.success('Recorded interview history cleared')
-      setTimeout(() => setCleared(false), 3000)
     } catch {
       toast.error('Failed to clear history. Please try again.')
     } finally { setBusy(false) }
@@ -230,7 +241,7 @@ export default function SettingsPage() {
         </Panel>
 
         <Panel icon={SlidersHorizontal} title="Analysis Defaults" desc="Pre-filled values when you open the Analyze page.">
-          <Row title="Interview language" desc="Sets the default question and speech language for Live Interview and AI Coach.">
+          <Row title="Interview language" desc="Live questions and Coach speech use this language. The interface stays in English. Video language is detected automatically.">
             <Segmented value={defaults.language || 'en-US'} onChange={(language) => saveDefaults({ language })}
               options={[{ value: 'en-US', label: 'English' }, { value: 'vi-VN', label: 'Tiếng Việt' }]} />
           </Row>

@@ -1,8 +1,9 @@
+import LeaveGuard from '../components/LeaveGuard'
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate, Link } from 'react-router-dom'
 import {
   ArrowRight, Check, Sparkles, Microscope, MessagesSquare, ListChecks, Gauge, Volume2, Timer,
-  Mic, FileText, Eye, Video as VideoIcon, AlertCircle, ChevronRight, ClipboardList, Wand2,
+  Mic, Eye, AlertCircle, ChevronRight, ClipboardList,
 } from 'lucide-react'
 import api, { uploadInterview, analyzeInterview, getInterviews } from '../api'
 import UploadPanel from '../components/UploadPanel'
@@ -50,7 +51,15 @@ export default function AnalyzeInterview() {
   })
   const [phase, setPhase] = useState('setup') // setup | uploading | processing | done | error
   const [error, setError] = useState('')
-  const [stageIdx, setStageIdx] = useState(0)
+  const [stageIdx, setStageIdx] = useState(null)
+  const [uploaded, setUploaded] = useState(null)
+  const request = useRef(null)
+  const replace = () => {
+    setUploaded(null)
+    setFile(null)
+    setPhase('setup')
+    setError('')
+  }
   const [recent, setRecent] = useState([])
   const timerRef = useRef(null)
 
@@ -58,45 +67,58 @@ export default function AnalyzeInterview() {
     const pending = takePendingFile()
     if (pending) setFile(pending)
     getInterviews(0, 4).then((d) => setRecent((d.interviews || []).filter((i) => i.status === 'completed'))).catch(() => {})
-    return () => clearInterval(timerRef.current)
+    return () => { request.current?.abort(); clearInterval(timerRef.current) }
   }, [])
 
-  const canStart = !!file && (phase === 'setup')
+  const canStart = !!file && ['setup', 'error'].includes(phase)
 
   const startAnalysis = async () => {
+    if (!canStart || request.current) return
+    const controller = new AbortController()
+    request.current = controller
+    const { signal } = controller
     setError('')
-    setPhase('uploading')
+    setStageIdx(null)
+    setPhase(uploaded ? 'processing' : 'uploading')
     try {
-      const up = await uploadInterview(file, { title: file.name.replace(/\.[^.]+$/, ''), ...meta })
+      const up = uploaded || await uploadInterview(file, { title: file.name.replace(/\.[^.]+$/, ''), ...meta }, signal)
+      if (signal.aborted) return
+      setUploaded(up)
       setPhase('processing')
-      setStageIdx(0)
-      const controller = new AbortController()
+      let polling = false
       timerRef.current = setInterval(async () => {
+        if (polling) return
+        polling = true
         try {
-          const { data } = await api.get(`/interviews/${up.id}/analysis-progress`, { signal: controller.signal })
-          if (Number.isInteger(data.stage)) setStageIdx((previous) => Math.max(previous, data.stage))
-        } catch { /* Retry the status request on the next poll. */ }
-      }, 1000)
-      try {
-        await analyzeInterview(up.id)
-      } finally {
-        controller.abort()
-        clearInterval(timerRef.current)
+          const { data } = await api.get(`/interviews/${up.id}/analysis-progress`, { signal })
+          if (Number.isInteger(data.stage) && PIPELINE[data.stage]) setStageIdx(data.stage)
+        } catch { /* Only repeat the status read. */ }
+        finally { polling = false }
+      }, 1500)
+      if (uploaded) {
+        const { data } = await api.get(`/interviews/${up.id}/analysis-progress`, { signal })
+        if (data.status === 'completed') return navigate('/interview/' + up.id)
+        if (data.stage != null) throw new Error('Analysis is still running.')
       }
-      setPhase('done')
-      navigate(`/interview/${up.id}`)
+      await analyzeInterview(up.id, signal)
+      if (!signal.aborted) navigate('/interview/' + up.id)
     } catch (e) {
-      clearInterval(timerRef.current)
-      setError(e?.response?.data?.detail || e?.message || 'Analysis failed. Please check that ffmpeg is installed and try again.')
+      if (signal.aborted) return
+      const detail = e.response?.data?.detail
+      setError((typeof detail === 'string' ? detail : e.message) + ' Check your connection and History before retrying. Your file is still selected.')
       setPhase('error')
+    } finally {
+      clearInterval(timerRef.current)
+      controller.abort()
+      request.current = null
     }
   }
 
   /* ---------- Processing screen ---------- */
   if (phase === 'uploading' || phase === 'processing') {
-    const pct = phase === 'uploading' ? 6 : Math.round(((stageIdx + 0.5) / PIPELINE.length) * 100)
     return (
       <div className="max-w-3xl mx-auto anim-fade-up py-4">
+        <LeaveGuard when allowReport message="Leaving stops tracking this upload. Server processing may continue. Check History before retrying."/>
         <div className="text-center mb-8">
           <span className="badge badge-indigo mb-4 px-3.5 py-1.5">
             <span className="relative flex w-2 h-2">
@@ -123,31 +145,13 @@ export default function AnalyzeInterview() {
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-[13.5px] font-semibold text-[var(--text)] truncate">
-                {phase === 'uploading' ? 'Uploading video file…' : PIPELINE[stageIdx]?.label || 'Finalizing…'}
+                {phase === 'uploading' ? 'Uploading video file…' : PIPELINE[stageIdx]?.label || 'Waiting for server status…'}
               </p>
               <p className="text-[12px] text-[var(--text-3)] truncate">
                 {phase === 'uploading' ? 'Preparing the recording for analysis' : PIPELINE[stageIdx]?.desc}
               </p>
             </div>
-            <span className="text-[13px] font-bold tabular-nums text-[var(--accent)] shrink-0">{pct}%</span>
           </div>
-
-          {/* progress meter */}
-          <div
-            className="bar-track mb-5"
-            style={{ height: 6 }}
-            role="progressbar"
-            aria-valuenow={pct}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            aria-label={phase === 'uploading' ? 'Uploading interview video' : `Analysis progress: ${PIPELINE[stageIdx]?.label || 'Processing'}`}
-          >
-            <div
-              className="bar-fill"
-              style={{ width: `${pct}%`, background: 'linear-gradient(90deg, #810b38, #c2144f)', boxShadow: '0 0 16px rgba(194,20,79,.55)' }}
-            />
-          </div>
-
           <ul className="space-y-1">
             {PIPELINE.map((step, i) => {
               const state = phase === 'uploading'
@@ -180,20 +184,13 @@ export default function AnalyzeInterview() {
         </div>
 
         <p className="text-center text-[12px] text-[var(--text-3)] mt-5 flex items-center justify-center gap-1.5">
-          <ClipboardList size={13} /> Real analysis running on your uploaded video — results open automatically.
+          <ClipboardList size={13} /> Keep this tab open. Results will open automatically.
         </p>
       </div>
     )
   }
 
   /* ---------- Setup + upload workspace ---------- */
-  const readiness = [
-    { icon: VideoIcon, label: 'Video', state: file ? 'ready' : 'waiting' },
-    { icon: Mic, label: 'Audio', state: file ? 'ready' : 'waiting' },
-    { icon: FileText, label: 'Transcript', state: file ? 'ready' : 'waiting' },
-    { icon: Wand2, label: 'Analysis', state: file ? 'ready' : 'waiting' },
-  ]
-
   return (
     <div className="space-y-6 anim-fade-up">
       {/* Page purpose */}
@@ -210,6 +207,7 @@ export default function AnalyzeInterview() {
         <span className="badge badge-gray">MP4 · MOV · WebM · up to 500 MB</span>
       </header>
 
+      <LeaveGuard when={!!file} message="Leaving clears your selected file and interview details."/>
       {error && (
         <div
           role="alert"
@@ -239,40 +237,13 @@ export default function AnalyzeInterview() {
                 </p>
               </div>
               {file && (
-                <button onClick={() => setFile(null)} className="btn btn-secondary btn-sm shrink-0">Replace Video</button>
+                <button onClick={replace} className="btn btn-secondary btn-sm shrink-0">Replace Video</button>
               )}
             </div>
 
-            <UploadPanel file={file} onFile={setFile} onClear={() => setFile(null)} />
+            <p className="mb-3">Spoken language · Automatically detected by Whisper · Up to 500 MB</p>
+            <UploadPanel file={file} onFile={setFile} onClear={replace} />
 
-            {/* Readiness strip */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-5">
-              {readiness.map((s) => (
-                <div
-                  key={s.label}
-                  className={`flex items-center gap-2.5 rounded-xl border px-3 py-2.5 transition-all ${
-                    s.state === 'ready'
-                      ? 'border-[var(--accent)]/30 bg-[var(--accent-bg)]'
-                      : 'border-[var(--border)] bg-[var(--surface-2)] opacity-60'
-                  }`}
-                >
-                  <span
-                    className="w-7 h-7 rounded-lg flex items-center justify-center shrink-0 border"
-                    style={s.state === 'ready'
-                      ? { background: 'var(--accent-bg)', borderColor: 'rgba(194,20,79,.3)', color: 'var(--accent)' }
-                      : { background: 'var(--surface-3)', borderColor: 'var(--border-2)', color: 'var(--text-3)' }}
-                  >
-                    <s.icon size={14} />
-                  </span>
-                  <span className="min-w-0">
-                    <span className="block text-[11.5px] font-bold text-[var(--text)] leading-tight">{s.label}</span>
-                    <span className={`block text-[10.5px] font-semibold leading-tight ${s.state === 'ready' ? 'text-[var(--success)]' : 'text-[var(--text-3)]'}`}>
-                      {s.state === 'ready' ? 'Ready' : 'Waiting'}
-                    </span>
-                  </span>
-                </div>
-              ))}
-            </div>
           </div>
 
           {/* Analysis scope */}
@@ -298,7 +269,8 @@ export default function AnalyzeInterview() {
             </h2>
             <p className="text-[12.5px] text-[var(--text-3)] mb-5">Context helps the analysis evaluate relevance and structure.</p>
 
-            <div className="space-y-4">
+            {uploaded && <p>Retry uses the saved configuration. Replace the video to change it.</p>}
+            <fieldset disabled={!!uploaded} className="space-y-4">
               <div>
                 <label className="field-label" htmlFor="it-type">Interview Type</label>
                 <select id="it-type" value={meta.interview_type} onChange={(e) => setMeta({ ...meta, interview_type: e.target.value })}>
@@ -339,18 +311,13 @@ export default function AnalyzeInterview() {
                   rows={3}
                 />
               </div>
-            </div>
+            </fieldset>
 
             <button className="btn btn-primary btn-lg w-full justify-center mt-6" disabled={!canStart} onClick={startAnalysis}>
               Start Analysis <ArrowRight size={17} />
             </button>
             {!file && (
               <p className="text-center text-[12px] text-[var(--text-3)] mt-3">Upload a video to enable analysis</p>
-            )}
-            {phase === 'error' && file && (
-              <p className="text-center text-[12px] text-[var(--error)] mt-3 cursor-pointer hover:underline" onClick={startAnalysis}>
-                Retry analysis
-              </p>
             )}
           </div>
         </div>

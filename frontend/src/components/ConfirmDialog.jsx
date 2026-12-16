@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import useDialogFocus from '../useDialogFocus'
 import { createPortal } from 'react-dom'
 import { AlertTriangle, X } from 'lucide-react'
 
@@ -17,17 +17,7 @@ export default function ConfirmDialog({
   onConfirm,
   onCancel,
 }) {
-  const cancelRef = useRef(null)
-
-  useEffect(() => {
-    if (!open) return
-    cancelRef.current?.focus()
-    const onKey = (e) => {
-      if (e.key === 'Escape' && !busy) onCancel?.()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, busy, onCancel])
+  const dialog = useDialogFocus(open, busy ? null : onCancel)
 
   if (!open) return null
 
@@ -36,7 +26,7 @@ export default function ConfirmDialog({
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center p-4 anim-fade-in"
-      role="alertdialog"
+      ref={dialog} role="alertdialog"
       aria-modal="true"
       aria-labelledby="confirm-dialog-title"
       aria-describedby="confirm-dialog-desc"
@@ -83,7 +73,7 @@ export default function ConfirmDialog({
 
         <div className="flex items-center justify-end gap-2.5 mt-6">
           <button
-            ref={cancelRef}
+            data-initial-focus
             type="button"
             onClick={onCancel}
             disabled={busy}

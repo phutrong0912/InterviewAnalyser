@@ -106,6 +106,7 @@ export default function InterviewReport() {
   const toast = useToast()
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [attempt, setAttempt] = useState(0)
   const [error, setError] = useState('')
   const [activeTime, setActiveTime] = useState(null)
   const [openQa, setOpenQa] = useState(0)
@@ -155,11 +156,22 @@ export default function InterviewReport() {
   }
 
   useEffect(() => {
+    let active = true
     setLoading(true)
-    getInterview(id)
-      .then((d) => { setData(d); setLoading(false) })
-      .catch((e) => { setError(e?.response?.data?.detail || 'Could not load this interview'); setLoading(false) })
-  }, [id])
+    setError('')
+    if (!/^[1-9]\d*$/.test(id) || !Number.isSafeInteger(Number(id))) {
+      setError('Invalid video ID')
+      setLoading(false)
+      return
+    }
+    getInterview(id).then(d => {
+      if (d?.id !== Number(id)) throw new Error()
+      if (active) setData(d)
+    }).catch(() => {
+      if (active) setError('Could not load this interview.')
+    }).finally(() => { if (active) setLoading(false) })
+    return () => { active = false }
+  }, [id, attempt])
 
   const seek = (t) => {
     setActiveTime(t)
@@ -198,6 +210,7 @@ export default function InterviewReport() {
       <div className="max-w-lg mx-auto text-center py-20 anim-fade-up">
         <p className="text-[16px] font-bold text-[var(--text)] mb-1.5">Report unavailable</p>
         <p className="text-[13px] text-[var(--text-3)] mb-6">{error}</p>
+        <button className="btn btn-secondary mr-2" onClick={() => setAttempt(n => n + 1)}>Retry</button>
         <Link to="/history" className="btn btn-primary">Back to History</Link>
       </div>
     )
@@ -299,20 +312,6 @@ export default function InterviewReport() {
         </a>
       </div>
 
-      {/* ---------- Meta ---------- */}
-      <div className="flex flex-wrap gap-2">
-        {d.target_role && <span className="badge badge-indigo">Role · {d.target_role}</span>}
-        {d.interview_type && <span className="badge badge-violet">Type · {d.interview_type}</span>}
-        {d.experience_level && <span className="badge badge-gray">Experience · {d.experience_level}</span>}
-        <span className="badge badge-gray">Analyzed {formatDateTime(d.created_at)}</span>
-        <span className="badge badge-gray">Duration · {formatDuration(d.duration)}</span>
-        {d.ml_predicted_score != null && (
-          <span className="badge badge-cyan">
-            <Brain size={11} /> ML score {Math.round(d.ml_predicted_score)} ± {Math.round((d.ml_confidence || 0) * 100)}%
-          </span>
-        )}
-      </div>
-
       {inProgress && (
         <div className="rounded-xl border border-[var(--accent)]/30 bg-[var(--accent-bg)] px-4 py-3 text-[13px] text-[var(--text-2)] flex items-center gap-2.5">
           <Loader2 size={15} className="animate-spin text-[var(--accent)]" /> This interview is still being processed. Check back shortly.
@@ -324,19 +323,20 @@ export default function InterviewReport() {
         <div className="grid lg:grid-cols-5">
           <div className="lg:col-span-2 flex flex-col items-center justify-center text-center px-6 py-8 border-b lg:border-b-0 lg:border-r border-[var(--border-2)]">
             <p className="kicker mb-5">Overall Performance</p>
-            <ScoreRing score={overall} size={196} stroke={14} />
+            <div className="hidden sm:block"><ScoreRing score={overall} size={196} stroke={14} /></div>
+            <strong className="sm:hidden text-4xl">{overall ?? '—'} / 100</strong>
           </div>
 
           <div className="lg:col-span-3 flex flex-col">
             {/* quick facts */}
             <div className="grid grid-cols-2 sm:grid-cols-4 divide-x divide-[var(--border-2)] border-b border-[var(--border-2)]">
-              <HeroStat label="Words / min" value={d.words_per_minute ? Math.round(d.words_per_minute) : '—'} />
+              <HeroStat label="Words / min" value={d.words_per_minute != null ? Math.round(d.words_per_minute) : '—'} />
               <HeroStat label="Fillers" value={d.filler_count ?? '—'} />
               <HeroStat label="Questions" value={qa.length || '—'} />
               <HeroStat label="Duration" value={formatDuration(d.duration)} />
             </div>
 
-            <div className="p-5 sm:p-6 flex-1 flex flex-col gap-4">
+            <div className="order-first p-5 sm:p-6 flex-1 flex flex-col gap-4">
               {coaching.overall_assessment && (
                 <div>
                   <p className="kicker mb-2">Assessment</p>
@@ -348,10 +348,9 @@ export default function InterviewReport() {
                   <strong>Strength</strong> · {strength.title} · {Math.round(strength.v)}/100
                 </p>
               )}
-              {focus ? (
+              {d.is_demo ? <p>This sample report is excluded from your progress. <Link className="underline" to="/analyze">Try a recording with clear speech</Link></p> : focus ? (
                 <div
-                  className="relative overflow-hidden rounded-xl border px-4 py-4 flex flex-wrap items-center gap-4"
-                  style={{ borderColor: 'rgba(194,20,79,.28)', background: 'linear-gradient(180deg, rgba(129,11,56,.16), rgba(129,11,56,.04))' }}
+                  className="order-first flex flex-wrap items-center gap-3"
                 >
                   <span
                     className="w-11 h-11 rounded-xl flex items-center justify-center shrink-0 border"
@@ -367,7 +366,8 @@ export default function InterviewReport() {
                       <span className="font-bold" style={{ color: scoreTone(focus.v) }}>Score {Math.round(focus.v)} · {scoreLabel(focus.v)}</span>
                     </p>
                   </div>
-                  <Link to="/coach" state={{ practiceDraft }} className="btn btn-primary btn-sm shrink-0">
+                  {segments.length > 0 && <a className="btn btn-secondary" href="#transcript">Review transcript</a>}
+                  <Link to="/coach" state={{ practiceDraft, source: { kind: 'video', id: d.id } }} className="btn btn-primary btn-sm shrink-0">
                     Practice with Coach <ArrowRight size={14} />
                   </Link>
                 </div>
@@ -385,6 +385,20 @@ export default function InterviewReport() {
           </div>
         </div>
       </section>
+
+      {/* ---------- Meta ---------- */}
+      <div className="flex flex-wrap gap-2">
+        {d.target_role && <span className="badge badge-indigo">Role · {d.target_role}</span>}
+        {d.interview_type && <span className="badge badge-violet">Type · {d.interview_type}</span>}
+        {d.experience_level && <span className="badge badge-gray">Experience · {d.experience_level}</span>}
+        <span className="badge badge-gray">Analyzed {formatDateTime(d.created_at)}</span>
+        <span className="badge badge-gray">Duration · {formatDuration(d.duration)}</span>
+        {d.ml_predicted_score != null && (
+          <span className="badge badge-cyan">
+            <Brain size={11} /> ML score {Math.round(d.ml_predicted_score)} {d.ml_confidence != null && '· confidence ' + Math.round(d.ml_confidence * 100) + '%'}
+          </span>
+        )}
+      </div>
 
       {/* ---------- Metric grid ---------- */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 stagger">
@@ -638,6 +652,7 @@ export default function InterviewReport() {
             )}
           </div>
           <div className="flex-1 p-5">
+            <div id="transcript" className="scroll-mt-28" />
             <TranscriptViewer
               segments={segments}
               fillerInstances={d.filler_words_detail?.instances || []}

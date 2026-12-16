@@ -202,7 +202,9 @@ erDiagram
 
 1. **Frontend (Vercel):**
    - Set **Root Directory** = `frontend` (`frontend/vercel.json` handles SPA rewrites).
-   - Set environment variable `VITE_API_URL=https://<your-backend-origin>` (no trailing slash) and redeploy.
+   - Set `VITE_API_URL=https://interviewanalyser-be.onrender.com` for the current deployment. Use the corresponding HTTPS API origin for other environments. Vite embeds this at build time. Leave it empty locally to use the development proxy.
+   - Deploy the backend with Live pagination first. Then deploy the frontend. Vercel serves the SPA routes in `frontend/vercel.json` and does not proxy `/api`. Add a rewrite when adding a new page.
+   - Check that a signed-out visit to `/history` opens the sign-in page and that `/api/auth/me` on Render returns HTTP 401 with JSON. A missing JavaScript asset on Vercel should return HTTP 404.
 2. **Backend (Render Docker / Railway / Hugging Face Spaces):**
    - Uses `backend/Dockerfile` (`render.yaml` blueprint included).
    - Recommended environment variables:

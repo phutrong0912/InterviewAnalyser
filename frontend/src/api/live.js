@@ -66,8 +66,8 @@ export async function abandonLiveSession(sessionId) {
   return res.data
 }
 
-export async function listLiveSessions() {
-  const res = await api.get('/live-interviews')
+export async function listLiveSessions(skip = 0, limit = 50) {
+  const res = await api.get('/live-interviews', { params: { skip, limit } })
   return res.data
 }
 

@@ -1,9 +1,14 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
-    {
-      "source": "/(.*)",
-      "destination": "/index.html"
-    }
+    { "source": "/login", "destination": "/index.html" },
+    { "source": "/register", "destination": "/index.html" },
+    { "source": "/analyze", "destination": "/index.html" },
+    { "source": "/live-interview", "destination": "/index.html" },
+    { "source": "/coach", "destination": "/index.html" },
+    { "source": "/history", "destination": "/index.html" },
+    { "source": "/progress", "destination": "/index.html" },
+    { "source": "/interview/:id", "destination": "/index.html" },
+    { "source": "/settings", "destination": "/index.html" }
   ]
 }

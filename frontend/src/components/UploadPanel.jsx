@@ -1,11 +1,11 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDropzone } from 'react-dropzone'
 import { UploadCloud, FileVideo, X, AlertCircle, Check } from 'lucide-react'
 import { formatBytes } from '../utils'
 
 const MAX_MB = 500
 
-const CHIPS = ['MP4', 'MOV', 'WebM']
+const CHIPS = ['MP4', 'MOV', 'WebM', 'AVI', 'MKV']
 
 export default function UploadPanel({ file, onFile, onClear, compact }) {
   const videoRef = useRef(null)
@@ -18,12 +18,16 @@ export default function UploadPanel({ file, onFile, onClear, compact }) {
     setError('')
     if (rejected?.length) {
       setError(rejected[0].errors?.[0]?.message?.includes('type') || rejected[0].file?.type?.startsWith('video') === false
-        ? 'Unsupported format. Please upload an MP4, MOV, or WebM file.'
+        ? 'Unsupported format. Choose a listed video format.'
         : 'File too large. Maximum size is 500 MB.')
       return
     }
     const f = accepted?.[0]
     if (!f) return
+    if (!CHIPS.some(ext => f.name.toLowerCase().endsWith('.' + ext.toLowerCase())) || !f.size) {
+      setError('Choose a non-empty recording in a listed format.')
+      return
+    }
     if (f.size > MAX_MB * 1024 * 1024) {
       setError(`File too large (${MAX_MB} MB max).`)
       return
@@ -34,7 +38,7 @@ export default function UploadPanel({ file, onFile, onClear, compact }) {
 
   const { getRootProps, getInputProps, open } = useDropzone({
     onDrop,
-    accept: { 'video/*': ['.mp4', '.mov', '.webm'] },
+    accept: { 'video/*': CHIPS.map(ext => '.' + ext.toLowerCase()) },
     maxFiles: 1,
     noClick: true,
     onDragEnter: () => setDragOver(true),
@@ -47,8 +51,15 @@ export default function UploadPanel({ file, onFile, onClear, compact }) {
     }
   }
 
+  useEffect(() => {
+    const video = videoRef.current
+    if (!file || !video) return
+    const url = URL.createObjectURL(file)
+    video.src = url
+    return () => URL.revokeObjectURL(url)
+  }, [file])
+
   if (file) {
-    const url = file.preview
     return (
       <div>
         <div className="grid md:grid-cols-2 gap-5">
@@ -60,8 +71,6 @@ export default function UploadPanel({ file, onFile, onClear, compact }) {
             <div className="rounded-[10px] overflow-hidden bg-black">
               <video
                 ref={videoRef}
-                key={url}
-                src={url}
                 controls
                 className="w-full aspect-video object-contain"
                 onLoadedMetadata={handleLoaded}
@@ -81,7 +90,7 @@ export default function UploadPanel({ file, onFile, onClear, compact }) {
                 <div className="flex flex-wrap gap-x-2 gap-y-1.5 mt-2">
                   <span className="badge badge-gray">{formatBytes(file.size)}</span>
                   {duration ? <span className="badge badge-gray">{(duration / 60).toFixed(1)} min</span> : <span className="badge badge-indigo">Ready</span>}
-                  <span className="badge badge-green"><Check size={11} /> Valid video</span>
+                  <span className="badge badge-green"><Check size={11} /> File selected</span>
                 </div>
               </div>
               <button
@@ -94,7 +103,7 @@ export default function UploadPanel({ file, onFile, onClear, compact }) {
               </button>
             </div>
             <p className="text-[12px] text-[var(--text-3)] mt-4 leading-relaxed">
-              The recording is processed on this machine. Nothing is uploaded to a third-party service.
+              Start analysis to upload this recording to the server. Some formats may not preview in your browser.
             </p>
           </div>
         </div>
@@ -153,7 +162,7 @@ export default function UploadPanel({ file, onFile, onClear, compact }) {
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); open() }}
-          className="btn btn-primary mt-5"
+          className="btn btn-secondary mt-5"
         >
           Browse Files
         </button>

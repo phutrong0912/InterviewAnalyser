@@ -1,12 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   Mic, MicOff, Video, VideoOff, Play, ArrowRight, Timer, Keyboard,
-  Volume2, VolumeX, Loader2, AlertCircle, CheckCircle2, ListChecks, MessageSquareText, Sparkles,
-  RotateCcw, Home as HomeIcon, Gauge, FlipHorizontal2,
+  Volume2, VolumeX, Loader2, AlertCircle, CheckCircle2, Sparkles,
+  RotateCcw, FlipHorizontal2,
 } from 'lucide-react'
-import { scoreTone, formatTimecode, formatDuration } from '../utils'
-import { apiUrl } from '../api'
+import { formatTimecode } from '../utils'
 import {
   getLiveDatasetInfo, startLiveSession, submitLiveAnswer,
   finishLiveSession, abandonLiveSession, saveLiveAudio,
@@ -15,31 +13,14 @@ import {
 import { preferredLanguage } from '../language'
 import useAnswerRecorder from '../components/live/useAnswerRecorder'
 import useSpeechRecognition from '../components/live/useSpeechRecognition'
-import ScoreRing from '../components/ScoreRing'
-import MetricCard from '../components/MetricCard'
-import EmptyState from '../components/EmptyState'
+import LeaveGuard from '../components/LeaveGuard'
+import ConfirmDialog from '../components/ConfirmDialog'
+import ResultsView from '../components/live/ResultsView'
+import useAudioLevel from '../components/live/useAudioLevel'
 
 const QUESTION_SECONDS = 120
 
 /* ------------------------------ Setup screen ----------------------------- */
-
-function DevicePill({ ok, icon: Icon, label, detail }) {
-  return (
-    <div className="flex items-center gap-3 p-3 rounded-xl border" style={{ borderColor: 'var(--border-2)', background: 'var(--surface-2)' }}>
-      <span
-        className="w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 border"
-        style={{ background: ok ? 'var(--success-bg)' : 'var(--error-bg)', borderColor: 'transparent', color: ok ? 'var(--success)' : 'var(--error)' }}
-      >
-        <Icon size={16} />
-      </span>
-      <div className="min-w-0">
-        <p className="text-[13px] font-semibold text-[var(--text)]">{label}</p>
-        <p className="text-[11.5px] text-[var(--text-3)] truncate">{detail}</p>
-      </div>
-      <span className={`ml-auto badge ${ok ? 'badge-green' : 'badge-red'}`}>{ok ? 'Ready' : 'Blocked'}</span>
-    </div>
-  )
-}
 
 function MediaControlBar({ camEnabled, micEnabled, mirrored, camDisabled, micDisabled, onToggleCam, onToggleMic, onToggleMirror }) {
   return (
@@ -109,6 +90,8 @@ function MediaControlBar({ camEnabled, micEnabled, mirrored, camDisabled, micDis
 }
 
 function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, error }) {
+  const [textOnly, setTextOnly] = useState(false)
+  const probeController = useRef(null)
   const [totalQuestions, setTotalQuestions] = useState(6)
   const [categories, setCategories] = useState([])
   const [difficulty, setDifficulty] = useState('')
@@ -160,6 +143,7 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
       setMicState('ok')
       return
     } catch {
+      if (signal?.aborted) return
       // Try microphone and camera independently so users without a webcam
       // (or with only one device permitted) still get full working hardware.
       let gotMic = false
@@ -171,6 +155,9 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
         const audioOnly = await navigator.mediaDevices.getUserMedia({ audio: true })
         if (signal?.aborted) { audioOnly.getTracks().forEach((t) => t.stop()); return }
         audioOnly.getAudioTracks().forEach((t) => combined.addTrack(t))
+        signal?.addEventListener('abort', () => {
+          if (!transferredRef.current) combined.getTracks().forEach(track => track.stop())
+        }, { once: true })
         gotMic = true
       } catch (e) {
         micErrName = e?.name || ''
@@ -178,13 +165,14 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
 
       try {
         const videoOnly = await navigator.mediaDevices.getUserMedia({ video: true })
-        if (signal?.aborted) { videoOnly.getTracks().forEach((t) => t.stop()); return }
+        if (signal?.aborted) { combined.getTracks().forEach(t => t.stop()); videoOnly.getTracks().forEach((t) => t.stop()); return }
         videoOnly.getVideoTracks().forEach((t) => combined.addTrack(t))
         gotCam = true
       } catch (e) {
         camErrName = e?.name || ''
       }
 
+      if (signal?.aborted) { combined.getTracks().forEach(t => t.stop()); return }
       if (combined.getTracks().length > 0) {
         streamRef.current = combined
         if (gotCam && videoRef.current) {
@@ -218,6 +206,7 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
 
   useEffect(() => {
     const controller = new AbortController()
+    probeController.current = controller
     probe(controller.signal)
     return () => {
       controller.abort()
@@ -245,9 +234,7 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
           Live AI Interview<span className="text-[var(--accent)]">.</span>
         </h1>
         <p className="text-[13.5px] text-[var(--text-2)] mt-3 leading-relaxed max-w-md">
-          Answer real dataset questions with your microphone. Each spoken answer is transcribed
-          and recorded — after the final question, all answers are evaluated together into a
-          full performance report.
+          Speak or type your answers. Choose the number of questions and time per answer to fit your schedule.
         </p>
 
         <div className="relative mt-6 rounded-xl overflow-hidden border bg-black aspect-video" style={{ borderColor: 'var(--border-2)' }}>
@@ -275,7 +262,7 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
               {(camState === 'denied' || camState === 'missing') && (
                 <button
                   type="button"
-                  onClick={() => probe()}
+                  onClick={() => probe(probeController.current.signal)}
                   className="btn btn-secondary btn-sm mt-1"
                 >
                   <RotateCcw size={13} aria-hidden /> {camState === 'missing' ? 'Re-check devices' : 'Retry Camera & Mic'}
@@ -306,7 +293,7 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
           {(camState === 'denied' || micState === 'denied' || camState === 'missing' || micState === 'missing') && (
             <button
               type="button"
-              onClick={() => probe()}
+              onClick={() => probe(probeController.current.signal)}
               className="badge badge-indigo cursor-pointer hover:opacity-90"
             >
               <RotateCcw size={11} aria-hidden /> Retry access
@@ -394,8 +381,8 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
         <ol className="mt-4 space-y-3.5 flex-1">
           {[
             'A question from the dataset appears — read it aloud or press "Read question" to hear it.',
-            { text: 'Answer with your microphone; live transcription appears as you speak.', icon: Mic },
-            'Press "Finish answer" — your answer is recorded and the next question begins. Nothing is scored yet.',
+            { text: 'Speak or type. Local transcription runs when you review your recording.', icon: Mic },
+            'Review your answer, then submit it. Scoring starts after the final question.',
             'After the final question, view your scores, feedback and any saved recordings.',
           ].map((step, i) => {
             const StepIcon = typeof step === 'object' ? step.icon : null
@@ -418,8 +405,14 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
           </p>
         )}
 
+        <label className="flex items-center gap-3 mt-4 min-h-12">
+          <input type="checkbox" checked={textOnly || micState !== 'ok' || !micEnabled}
+            disabled={micState !== 'ok' || !micEnabled} onChange={e => setTextOnly(e.target.checked)}/>
+          Type answers without recording
+        </label>
         <button
           onClick={async () => {
+            if (transferredRef.current) return
             transferredRef.current = true
             const started = await onStart(streamRef.current, {
               totalQuestions: count,
@@ -427,6 +420,7 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
               difficulty,
               answerSeconds,
               language,
+              textOnly: textOnly || micState !== 'ok' || !micEnabled,
               recordAudio,
               initialCamEnabled: camEnabled,
               initialMicEnabled: micEnabled,
@@ -440,55 +434,12 @@ function SetupScreen({ dataset, language, onLanguageChange, onStart, starting, e
           {starting ? 'Preparing questions…' : <><Play size={16} /> Start Interview</>}
         </button>
         <p className="text-[11.5px] text-[var(--text-3)] mt-3 text-center">
+          {count > 0 && <span className="block">Up to {Math.ceil(count * answerSeconds / 60)} min of answer time, plus review</span>}
           {questions > 0 ? `${questions} questions available in the dataset` : dataset ? 'No questions available' : 'Loading question dataset…'}
         </p>
       </div>
     </div>
   )
-}
-
-function useAudioLevel(streamRef, streamRev, active) {
-  const [level, setLevel] = useState(0)
-
-  useEffect(() => {
-    const stream = streamRef.current
-    const audioTracks = stream?.getAudioTracks().filter((t) => t.readyState === 'live')
-    if (!active || !audioTracks?.length) {
-      setLevel(0)
-      return
-    }
-    const AudioCtx = window.AudioContext || window.webkitAudioContext
-    if (!AudioCtx) return
-    let ctx
-    let timer
-    try {
-      ctx = new AudioCtx()
-      const source = ctx.createMediaStreamSource(new MediaStream(audioTracks))
-      const analyser = ctx.createAnalyser()
-      analyser.fftSize = 256
-      source.connect(analyser)
-      const buf = new Uint8Array(analyser.frequencyBinCount)
-      timer = setInterval(() => {
-        analyser.getByteTimeDomainData(buf)
-        let sum = 0
-        for (let i = 0; i < buf.length; i++) {
-          const v = (buf[i] - 128) / 128
-          sum += v * v
-        }
-        const rms = Math.sqrt(sum / buf.length)
-        setLevel(Math.min(1, rms * 4.5))
-      }, 75)
-    } catch {
-      setLevel(0)
-    }
-    return () => {
-      if (timer) clearInterval(timer)
-      ctx?.close?.().catch(() => {})
-      setLevel(0)
-    }
-  }, [streamRef, streamRev, active])
-
-  return level
 }
 
 /* ------------------------------ Live screen ------------------------------ */
@@ -524,7 +475,7 @@ function LiveScreen({
   return (
     <div className="grid lg:grid-cols-5 gap-5 items-stretch anim-fade-up">
       {/* Camera + controls */}
-      <div className="lg:col-span-3 panel-focus p-4 sm:p-5 flex flex-col relative overflow-hidden">
+      <div className="lg:col-span-3 panel-focus p-4 sm:p-5 flex flex-col relative min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <span className="badge badge-red"><span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse" /> LIVE</span>
           <span className="badge badge-gray tabular-nums"><Timer size={11} aria-hidden /> {formatTimecode(Math.max(0, session.answer_seconds - elapsed))} left</span>
@@ -534,7 +485,7 @@ function LiveScreen({
           </span>
         </div>
 
-        <div className="relative rounded-xl overflow-hidden border bg-black aspect-video min-h-[240px]" style={{ borderColor: 'var(--border-2)' }}>
+        <div className={typedMode ? "hidden" : "relative rounded-xl overflow-hidden border bg-black aspect-video min-h-[240px]"} style={{ borderColor: 'var(--border-2)' }}>
           <video
             ref={videoRef}
             id="live-cam"
@@ -578,7 +529,7 @@ function LiveScreen({
           </div>
           {typedMode ? (
             <textarea
-              value={answerText}
+              aria-label="Answer transcript" value={answerText}
               onChange={(e) => onTypedChange(e.target.value)}
               placeholder="Type your answer here…"
               className="w-full min-h-[64px] text-[13.5px]"
@@ -603,7 +554,7 @@ function LiveScreen({
               </div>
               <p className="text-[13px] text-[var(--text-2)] leading-relaxed">
                 {micEnabled
-                  ? 'Listening with local Whisper AI — speak naturally, and your answer will be transcribed automatically when you click Finish answer.'
+                  ? 'Listening with local Whisper AI — speak naturally, and your answer will be transcribed automatically when you click Review answer.'
                   : 'Microphone is muted. Unmute to continue recording or click Type to enter your answer.'}
               </p>
             </div>
@@ -625,19 +576,19 @@ function LiveScreen({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3 mt-4">
+        <div className="live-actions flex flex-wrap items-center gap-3 mt-4">
           <button type="button" onClick={() => onFinishAnswer()} className="btn btn-primary flex-1 justify-center min-w-[180px]">
-            <CheckCircle2 size={16} aria-hidden /> Finish answer
+            <CheckCircle2 size={16} aria-hidden /> {typedMode ? 'Submit answer' : 'Review answer'}
           </button>
-          <button type="button" onClick={onToggleTyping} className="btn btn-secondary" title="Toggle typing mode">
+          {!session.textOnly && <button type="button" onClick={onToggleTyping} className="btn btn-secondary" title="Toggle typing mode">
             <Keyboard size={15} aria-hidden /> {typedMode ? 'Speak' : 'Type'}
-          </button>
+          </button>}
           <button type="button" onClick={onEnd} className="btn btn-ghost text-[var(--error)]">End interview</button>
         </div>
       </div>
 
       {/* Question panel */}
-      <div className="lg:col-span-2 panel p-5 sm:p-6 flex flex-col">
+      <div className="order-first lg:col-span-2 panel p-5 sm:p-6 flex flex-col">
         <div className="flex items-center justify-between gap-3">
           <p className="kicker">Question {qNum} of {total}</p>
           <span className="badge badge-violet">{question.category}</span>
@@ -688,7 +639,7 @@ function LiveScreen({
             ))}
           </div>
           <p className="text-[11.5px] text-[var(--text-3)] mt-3">
-            Your answer is being transcribed live — press “Finish answer” when you're done.
+            Review your transcript before submitting. The timer stops at the limit.
           </p>
         </div>
       </div>
@@ -763,129 +714,15 @@ function AnswerRecorded({ index, total, category, answeredCount, onNext, onEnd }
 
 /* ------------------------------ Results view ----------------------------- */
 
-function ResultsView({ report, onRestart }) {
-  const tone = (s) => scoreTone(s)
-  return (
-    <div className="space-y-5 anim-fade-up">
-      {/* Hero */}
-      <div className="panel-focus p-5 sm:p-8 relative overflow-hidden">
-        <span className="glow-burgundy -top-24 -right-16 w-72 h-72 opacity-60" aria-hidden />
-        <div className="flex flex-col md:flex-row items-center gap-8">
-          <ScoreRing score={report.overall_score} size={190} label="Overall score" />
-          <div className="flex-1 min-w-0">
-            <p className="kicker mb-2">Live Interview Report</p>
-            <h1 className="display text-[28px] sm:text-[38px] text-[var(--text)]">Session complete<span className="text-[var(--accent)]">.</span></h1>
-            <p className="text-[14px] text-[var(--text-2)] mt-3 leading-relaxed max-w-xl">{report.overall_feedback}</p>
-            <div className="flex flex-wrap gap-2 mt-4">
-              {report.categories.map((c) => <span key={c} className="badge badge-violet">{c}</span>)}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* Dimension cards */}
-      <div className="grid sm:grid-cols-3 gap-4">
-        <MetricCard title="Technical Answer" value={report.technical_score} icon={ListChecks} caption="How closely answers matched the reference content" />
-        <MetricCard title="Communication" value={report.communication_score} icon={MessageSquareText} caption="Structure, clarity and confident phrasing" />
-        <MetricCard title="Speech Delivery" value={report.speech_score} icon={Gauge} caption="Filler words and speaking pace" />
-      </div>
-
-      {/* Speech metrics strip */}
-      <div className="panel p-5">
-        <h2 className="text-[15px] font-bold text-[var(--text)] mb-4">Speech metrics</h2>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-          {[
-            { label: 'Speaking speed', value: `${report.words_per_minute ?? 0} WPM` },
-            { label: 'Filler words', value: report.fillers_total ?? 0 },
-            { label: 'Pauses', value: report.pauses_total ?? 0 },
-            { label: 'Answer time', value: formatDuration(report.duration_s) },
-          ].map((m) => (
-            <div key={m.label} className="p-3.5 rounded-xl border" style={{ borderColor: 'var(--border-2)', background: 'var(--surface-2)' }}>
-              <p className="kicker mb-1.5">{m.label}</p>
-              <p className="text-[20px] font-extrabold text-[var(--text)] tabular-nums" style={{ fontFamily: 'var(--font-display)' }}>{m.value}</p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Strengths & improvements */}
-      <div className="grid md:grid-cols-2 gap-4">
-        <div className="panel p-5">
-          <h2 className="text-[15px] font-bold text-[var(--text)] mb-3 flex items-center gap-2"><CheckCircle2 size={16} className="text-[var(--success)]" /> Strengths</h2>
-          <ul className="space-y-2.5">
-            {report.strengths.map((s, i) => (
-              <li key={i} className="text-[13px] text-[var(--text-2)] flex items-start gap-2.5">
-                <span className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: 'var(--success)' }} /> {s}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="panel p-5">
-          <h2 className="text-[15px] font-bold text-[var(--text)] mb-3 flex items-center gap-2"><AlertCircle size={16} className="text-[var(--warn)]" /> Areas for improvement</h2>
-          <ul className="space-y-2.5">
-            {report.areas_for_improvement.map((s, i) => (
-              <li key={i} className="text-[13px] text-[var(--text-2)] flex items-start gap-2.5">
-                <span className="w-1.5 h-1.5 rounded-full mt-1.5 shrink-0" style={{ background: 'var(--warn)' }} /> {s}
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-
-      {/* Question-by-question */}
-      <div className="panel overflow-hidden">
-        <div className="px-5 py-4 border-b border-[var(--border-2)]">
-          <h2 className="text-[15px] font-bold text-[var(--text)]">Question-by-question</h2>
-          <p className="text-[12px] text-[var(--text-3)] mt-0.5">Your answer vs the dataset reference</p>
-        </div>
-        <div className="divide-y" style={{ borderColor: 'var(--border-2)' }}>
-          {report.results.map((r, i) => (
-            <details key={i} className="group">
-              <summary className="flex items-center gap-3.5 px-5 py-4 cursor-pointer list-none hover:bg-[var(--accent-bg-2)] transition-colors">
-                <span className="w-7 h-7 rounded-lg flex items-center justify-center text-[11px] font-bold shrink-0 border" style={{ borderColor: 'var(--border-2)', color: tone(r.answer_score), background: 'var(--surface-2)' }}>
-                  {i + 1}
-                </span>
-                <p className="text-[13.5px] font-semibold text-[var(--text)] flex-1 min-w-0 truncate">{r.question}</p>
-                <span className="badge badge-gray hidden sm:inline-flex">{r.category}</span>
-                <span className="font-extrabold tabular-nums" style={{ color: tone(r.answer_score) }}>{r.answer_score.toFixed(0)}</span>
-                <ArrowRight size={14} className="text-[var(--text-3)] rotate-90 group-open:-rotate-90 transition-transform" />
-              </summary>
-              <div className="px-5 pb-5 pt-1 grid md:grid-cols-2 gap-4">
-                <div className="p-4 rounded-xl border" style={{ borderColor: 'var(--border-2)', background: 'var(--surface-2)' }}>
-                  <p className="kicker mb-2">Your answer</p>
-                  <p className="text-[13px] text-[var(--text-2)] leading-relaxed">{r.candidate_answer || <span className="italic text-[var(--text-3)]">(no answer captured)</span>}</p>
-                  {r.audio_url && <audio className="mt-2 w-full" controls preload="none" src={apiUrl(r.audio_url)} aria-label={`Playback for answer ${i + 1}`} />}
-                </div>
-                <div className="p-4 rounded-xl border" style={{ borderColor: 'rgba(194,20,79,.25)', background: 'var(--accent-bg)' }}>
-                  <p className="kicker mb-2">Expected answer</p>
-                  <p className="text-[13px] text-[var(--text-2)] leading-relaxed">{r.expected_answer}</p>
-                </div>
-                <div className="md:col-span-2 flex flex-wrap gap-2">
-                  {r.keywords_hit?.map((k) => <span key={k} className="badge badge-green">{k}</span>)}
-                  {r.keywords_missed?.map((k) => <span key={k} className="badge badge-gray">{k}</span>)}
-                </div>
-                <p className="md:col-span-2 text-[12.5px] text-[var(--text-2)] leading-relaxed">{r.feedback}</p>
-              </div>
-            </details>
-          ))}
-        </div>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-3 justify-center pt-2">
-        <button onClick={onRestart} className="btn btn-primary"><RotateCcw size={15} /> New live interview</button>
-        <Link to="/" className="btn btn-secondary"><HomeIcon size={15} /> Back to dashboard</Link>
-      </div>
-    </div>
-  )
-}
-
 /* --------------------------------- Page ---------------------------------- */
 
 export default function LiveInterviewPage() {
   const [phase, setPhase] = useState('setup') // setup | live | recorded | loading | results
+  const [attempt, setAttempt] = useState(0)
   const [dataset, setDataset] = useState(null)
   const [language, setLanguage] = useState(preferredLanguage)
   const recording = useAnswerRecorder()
+  const sr = useSpeechRecognition({ lang: language })
   const [session, setSession] = useState(null)
   const [qIndex, setQIndex] = useState(0)
   const [answeredCount, setAnsweredCount] = useState(0)
@@ -914,6 +751,11 @@ export default function LiveInterviewPage() {
   const ttsUrlRef = useRef('')
   const startAtRef = useRef(0)
   const timerRef = useRef(null)
+  const [confirmEnd, setConfirmEnd] = useState(false)
+  const pendingAudio = useRef(null)
+  const [reviewingAudio, setReviewingAudio] = useState(false)
+  const mounted = useRef(false)
+  const ttsVersion = useRef(0)
   const submittingRef = useRef(false)
   const timedOutRef = useRef(false)
   const pausesAtStartRef = useRef({ count: 0, seconds: 0 })
@@ -922,12 +764,15 @@ export default function LiveInterviewPage() {
     let active = true
     setDataset(null)
     getLiveDatasetInfo(language).then((data) => { if (active) setDataset(data) }).catch(() => {
-      if (active) setDataset({ total_questions: 0, categories: [] })
+      if (active) setDataset({ failed: true })
     })
     return () => { active = false }
-  }, [language])
+  }, [language, attempt])
 
   const question = session?.questions?.[qIndex]
+  useEffect(() => {
+    if (phase !== 'setup') window.scrollTo(0, 0)
+  }, [phase, qIndex])
 
   /**
    * ONE MediaStream for the whole session.
@@ -943,6 +788,7 @@ export default function LiveInterviewPage() {
     if (streamRef.current?.active) return streamRef.current
     try {
       const s = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+      if (!mounted.current) { s.getTracks().forEach(t => t.stop()); return }
       streamRef.current = s
       // If the user revokes the camera mid-session (browser UI), degrade
       // gracefully instead of showing a frozen preview.
@@ -958,6 +804,7 @@ export default function LiveInterviewPage() {
       const name = e?.name || ''
       try {
         const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+        if (!mounted.current) { audioStream.getTracks().forEach(t => t.stop()); return }
         streamRef.current = audioStream
         setStreamRev((v) => v + 1)
       } catch { /* Text mode is still available. */ }
@@ -991,10 +838,12 @@ export default function LiveInterviewPage() {
   }, [camEnabled, streamRev])
 
   useEffect(() => {
-    streamRef.current?.getAudioTracks().forEach((t) => { t.enabled = micEnabled })
-  }, [micEnabled, streamRev])
+    const capturing = phase === 'live' && !typedMode && micEnabled
+    streamRef.current?.getAudioTracks().forEach(t => { t.enabled = capturing })
+  }, [micEnabled, streamRev, phase, typedMode])
 
   const stopTts = useCallback(() => {
+    ttsVersion.current++
     if (ttsAudioRef.current) {
       ttsAudioRef.current.pause()
       ttsAudioRef.current.onended = null
@@ -1016,25 +865,30 @@ export default function LiveInterviewPage() {
   }, [])
 
   // Final safety net: never leak camera or audio when leaving the page.
-  useEffect(() => () => {
-    stopTts()
-    streamRef.current?.getTracks().forEach((t) => t.stop())
-    streamRef.current = null
-    clearInterval(timerRef.current)
-  }, [stopTts])
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+      stopTts()
+      stopCamera()
+      clearInterval(timerRef.current)
+    }
+  }, [stopTts, stopCamera])
 
   const handleStart = useCallback(async (probeStream, options) => {
     setStarting(true)
     setError('')
     try {
       const s = await startLiveSession(options)
-      const nextCam = options.initialCamEnabled ?? true
-      const nextMic = options.initialMicEnabled ?? true
+      if (!mounted.current) return false
+      const nextCam = !options.textOnly && options.initialCamEnabled
+      const nextMic = !options.textOnly && options.initialMicEnabled
       const nextMirror = options.initialMirrored ?? true
-      setSession({ ...s, recordAudio: options.recordAudio })
+      setSession({ ...s, textOnly: options.textOnly, recordAudio: options.recordAudio })
       setQIndex(0)
       setTypedValue('')
-      setTypedMode(false)
+      setTypedMode(options.textOnly)
+      setCamError('')
       setCamEnabled(nextCam)
       setMicEnabled(nextMic)
       setMirrored(nextMirror)
@@ -1045,7 +899,9 @@ export default function LiveInterviewPage() {
       setPhase('live')
       // Adopt the setup screen's probe stream when it is still alive — exactly
       // one camera stream for the entire session. Otherwise request one.
-      if (probeStream && probeStream.active) {
+      if (options.textOnly) {
+        probeStream?.getTracks().forEach(track => track.stop())
+      } else if (probeStream && probeStream.active) {
         probeStream.getVideoTracks().forEach((t) => { t.enabled = nextCam })
         probeStream.getAudioTracks().forEach((t) => { t.enabled = nextMic })
         streamRef.current = probeStream
@@ -1064,24 +920,26 @@ export default function LiveInterviewPage() {
       setError(e?.response?.data?.detail || 'Could not start the session. Is the backend running?')
       return false
     } finally {
+      if (!mounted.current) probeStream?.getTracks().forEach(track => track.stop())
       setStarting(false)
     }
-  }, [ensureCamera])
+  }, [ensureCamera, sr, stopTts])
 
   // Records the finished answer. NO evaluation happens here — per-answer
   // All answers are evaluated together after the final question.
   const finishAnswer = useCallback(async (skipAudio = false) => {
-    if (!session || !question || submittingRef.current) return
+    if (phase !== 'live' || !session || !question || submittingRef.current) return
     submittingRef.current = true
     stopTts()
     setError('')
     setPhase('loading')
-    setLoadingMsg('Recording your answer…')
+    setLoadingMsg(typedMode ? 'Saving your answer…' : 'Preparing your transcript…')
     let finalText = (typedMode ? typedValue : srTextRef.current).trim()
     let pauseCount = Math.max(0, sr.pauses.current.count - pausesAtStartRef.current.count)
     let pauseSeconds = Math.max(0, sr.pauses.current.seconds - pausesAtStartRef.current.seconds)
     try {
-      const blob = await recording.stop()
+      const blob = await recording.stop() || pendingAudio.current?.blob
+      if (!mounted.current) return
       // When browser Web Speech API was unavailable/network-blocked, transcribe
       // the recorded microphone audio locally with faster-whisper.
       if (!typedMode && !finalText && blob && blob.size > 0) {
@@ -1096,17 +954,36 @@ export default function LiveInterviewPage() {
         }
         setLoadingMsg('Saving your answer…')
       }
+      if (!mounted.current) return
+      if (!typedMode) {
+        setReviewingAudio(!!blob)
+        pendingAudio.current = { blob, pauseCount, pauseSeconds, duration: elapsed }
+        setTypedValue(finalText)
+        setTypedMode(true)
+        timedOutRef.current = true
+        if (!finalText) setError('No transcript captured. Type your answer or record again.')
+        setPhase('live')
+        return
+      }
+      if (!finalText) {
+        setError('Enter an answer before submitting.')
+        setPhase('live')
+        return
+      }
       const res = await submitLiveAnswer(session.session_id, {
         questionId: question.question_id,
         transcript: finalText,
-        durationS: elapsed,
-        pauseCount,
-        pauseSecondsTotal: pauseSeconds,
+        durationS: pendingAudio.current?.duration ?? elapsed,
+        pauseCount: pendingAudio.current?.pauseCount ?? pauseCount,
+        pauseSecondsTotal: pendingAudio.current?.pauseSeconds ?? pauseSeconds,
       })
       if (blob && !skipAudio && session.recordAudio) {
-        await saveLiveAudio(session.session_id, question.question_id, blob)
+        try { await saveLiveAudio(session.session_id, question.question_id, blob) }
+        catch { setError('Answer saved. Audio upload failed.') }
       }
       // Server-confirmed record count (includes this answer).
+      pendingAudio.current = null
+      setReviewingAudio(false)
       setAnsweredCount(res?.answered_count ?? qIndex + 1)
       setPhase('recorded')
     } catch (e) {
@@ -1116,10 +993,11 @@ export default function LiveInterviewPage() {
       submittingRef.current = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [session, question, typedMode, typedValue, elapsed, qIndex, language, stopTts])
+  }, [phase, session, question, typedMode, typedValue, elapsed, qIndex, language, stopTts])
 
   const startEvaluation = useCallback(async () => {
-    if (!session) return
+    if (!session || submittingRef.current) return
+    submittingRef.current = true
     // The last answer was already persisted server-side before the
     // "recorded" screen appeared (finishAnswer awaited submitLiveAnswer), so
     // /finish always evaluates the complete set — no React state races.
@@ -1135,12 +1013,13 @@ export default function LiveInterviewPage() {
     } catch (e) {
       setError(e?.response?.data?.detail || 'Could not evaluate the interview. Please try again.')
       setPhase('recorded')
-    }
+    } finally { submittingRef.current = false }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [session, stopCamera])
 
   const nextQuestion = useCallback(() => {
     if (!session) return
+    setError('')
     const isLast = qIndex + 1 >= session.questions.length
     if (isLast) {
       startEvaluation()
@@ -1150,7 +1029,7 @@ export default function LiveInterviewPage() {
       setElapsed(0)
       setQIndex((i) => i + 1)
       setTypedValue('')
-      setTypedMode(false)
+      setTypedMode(session.textOnly)
       sr.reset()
       pausesAtStartRef.current = { ...sr.pauses.current }
       setPhase('live')
@@ -1167,17 +1046,19 @@ export default function LiveInterviewPage() {
     if (session && !report) {
       try { await abandonLiveSession(session.session_id) } catch { /* best effort */ }
     }
+    pendingAudio.current = null
+    setReviewingAudio(false)
+    setError('')
     setPhase('setup')
     setSession(null)
     setQIndex(0)
     setTypedValue('')
     setReport(null)
     setAnsweredCount(0)
-  }, [session, report, stopCamera, stopTts])
+  }, [session, report, stopCamera, stopTts, sr, recording])
 
   // Speech recognition for the whole live phase (rules of hooks: called
   // unconditionally at the top level of the component).
-  const sr = useSpeechRecognition({ lang: language })
   const useLocalStt = !sr.supported || sr.networkFallback
   const audioLevel = useAudioLevel(streamRef, streamRev, phase === 'live' && !typedMode && micEnabled && useLocalStt)
   // Latest transcript via ref so memoized callbacks never read a stale sr.
@@ -1199,25 +1080,27 @@ export default function LiveInterviewPage() {
   }, [question, stopTts])
 
   useEffect(() => {
-    if (phase !== 'live') return
+    if (phase !== 'live' || pendingAudio.current) return
     timerRef.current = setInterval(() => setElapsed(Math.min(
       session.answer_seconds, Math.floor((Date.now() - startAtRef.current) / 1000),
     )), 250)
     return () => clearInterval(timerRef.current)
-  }, [phase, session])
+  }, [phase, session, typedMode])
 
+  const startRecording = recording.start
   useEffect(() => {
     if (phase === 'live' && !typedMode && (session?.recordAudio || useLocalStt)) {
-      recording.start(streamRef.current)
+      startRecording(streamRef.current)
     }
-  }, [phase, session, typedMode, streamRev, useLocalStt, recording.start])
+  }, [phase, session, typedMode, streamRev, useLocalStt, startRecording])
 
   useEffect(() => {
     if (phase === 'live' && elapsed >= session.answer_seconds && !timedOutRef.current) {
       timedOutRef.current = true
-      void finishAnswer()
+      if (!typedMode) void finishAnswer()
+      else setError('Time is up. Review and submit your answer.')
     }
-  }, [elapsed, phase, session, finishAnswer])
+  }, [elapsed, phase, session, finishAnswer, typedMode])
 
   const readAloud = useCallback(async () => {
     if (!question) return
@@ -1226,10 +1109,12 @@ export default function LiveInterviewPage() {
       return
     }
     stopTts()
+    const version = ttsVersion.current
     setTtsState('loading')
     setTtsError('')
     try {
       const blob = await fetchQuestionTts(question.question, language)
+      if (version !== ttsVersion.current) return
       const url = URL.createObjectURL(blob)
       ttsUrlRef.current = url
       const audio = new Audio(url)
@@ -1242,6 +1127,7 @@ export default function LiveInterviewPage() {
       await audio.play()
       setTtsState('playing')
     } catch {
+      if (version !== ttsVersion.current) return
       stopTts()
       // Fallback to browser SpeechSynthesis only when real voices are installed.
       const voices = 'speechSynthesis' in window ? window.speechSynthesis.getVoices() : []
@@ -1261,7 +1147,7 @@ export default function LiveInterviewPage() {
   }, [question, language, ttsState, stopTts])
 
   if (phase === 'setup') {
-    return <SetupScreen dataset={dataset} language={language} onLanguageChange={setLanguage} onStart={handleStart} starting={starting} error={error} />
+    return <>{dataset?.failed && <p role="alert">Could not load questions. <button className="btn btn-secondary" onClick={() => setAttempt(n => n + 1)}>Retry</button></p>}<SetupScreen dataset={dataset} language={language} onLanguageChange={setLanguage} onStart={handleStart} starting={starting} error={error} /></>
   }
 
   if (!session || !question) {
@@ -1273,8 +1159,13 @@ export default function LiveInterviewPage() {
     )
   }
 
+  const guard = <>
+    <LeaveGuard when message="Your unfinished interview will not appear in History. Leave anyway?"/>
+    <ConfirmDialog open={confirmEnd} title="End interview?" description="This discards the unfinished interview and its draft."
+      onCancel={() => setConfirmEnd(false)} onConfirm={() => { setConfirmEnd(false); endInterview() }}/>
+  </>
   if (phase === 'live') {
-    return (
+    return (<>{guard}
       <LiveScreen
         session={session}
         index={qIndex}
@@ -1295,29 +1186,41 @@ export default function LiveInterviewPage() {
         onToggleMic={() => setMicEnabled((v) => !v)}
         onToggleMirror={() => setMirrored((v) => !v)}
         typedMode={typedMode}
-        onToggleTyping={() => { if (!typedMode) { sr.stop(); void recording.stop() } setTypedMode(!typedMode) }}
+        onToggleTyping={() => {
+          if (!typedMode) return finishAnswer()
+          if (typedValue && !window.confirm('Record again and replace this draft?')) return
+          pendingAudio.current = null
+          setReviewingAudio(false)
+          timedOutRef.current = false
+          startAtRef.current = Date.now()
+          setElapsed(0)
+          sr.reset()
+          setTypedMode(false)
+          setTypedValue('')
+          setError('')
+        }}
         onTypedChange={setTypedValue}
         speechError={error || recording.error || sr.error}
-        onSkipAudio={error ? () => finishAnswer(true) : undefined}
+        onSkipAudio={error && typedMode && reviewingAudio ? () => finishAnswer(true) : undefined}
         ttsState={ttsState}
         ttsError={ttsError}
         onReadAloud={readAloud}
         onFinishAnswer={finishAnswer}
-        onEnd={endInterview}
-      />
+        onEnd={() => setConfirmEnd(true)}
+      /></>
     )
   }
 
   if (phase === 'recorded') {
     return (
-      <AnswerRecorded
+      <>{guard}{error && <p role="alert">{error}</p>}<AnswerRecorded
         index={qIndex}
         total={session.questions.length}
         category={question.category}
         answeredCount={answeredCount}
         onNext={nextQuestion}
-        onEnd={endInterview}
-      />
+        onEnd={() => setConfirmEnd(true)}
+      /></>
     )
   }
 
@@ -1329,7 +1232,7 @@ export default function LiveInterviewPage() {
   return (
     <div className="panel p-10 flex flex-col items-center justify-center gap-4 min-h-[300px]">
       <span className="skeleton w-10 h-10 rounded-full" />
-      <p className="text-[13px] text-[var(--text-3)]">{loadingMsg}</p>
+      {guard}<p className="text-[13px] text-[var(--text-3)]">{loadingMsg}</p>
       {phase === 'loading' && loadingMsg.startsWith('Evaluating') && (
         <p className="text-[11.5px] text-[var(--text-3)]">This runs once, over every recorded answer.</p>
       )}

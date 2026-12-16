@@ -118,6 +118,8 @@ async def upload_interview(
 
     # Read file to check size
     contents = await file.read()
+    if not contents:
+        raise HTTPException(status_code=400, detail="Choose a non-empty video file")
     if len(contents) > MAX_UPLOAD_SIZE:
         raise HTTPException(status_code=400, detail="File too large (max 500MB)")
 

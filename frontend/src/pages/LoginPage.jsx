@@ -5,7 +5,7 @@ import {
   Mic, Video, MessagesSquare, Sun, Moon, ShieldCheck,
 } from 'lucide-react'
 import { accountError, useAuth } from '../account'
-import { useTheme } from '../App'
+import { useTheme } from '../theme'
 import api from '../api'
 
 const HIGHLIGHTS = [
@@ -21,6 +21,8 @@ export default function LoginPage({ register = false }) {
   const [busy, setBusy] = useState(false)
   const [showPwd, setShowPwd] = useState(false)
   const [error, setError] = useState('')
+  const field = /email/i.test(error) && !/password/i.test(error) ? 'email' : /password/i.test(error) ? 'password' : /name/i.test(error) ? 'name' : null
+  const problem = name => field === name && <p id="field-error" role="alert" className="text-sm text-[var(--error)]">{error}</p>
   const from = state?.from
   if (user) return <Navigate to={from || '/'} replace />
 
@@ -28,6 +30,7 @@ export default function LoginPage({ register = false }) {
 
   const submit = async (event) => {
     event.preventDefault()
+    if (busy) return
     const values = Object.fromEntries(new FormData(event.currentTarget))
     setBusy(true)
     setError('')
@@ -142,7 +145,7 @@ export default function LoginPage({ register = false }) {
                   <div>
                     <label htmlFor="auth-name" className="field-label">Display name</label>
                     <input
-                      id="auth-name"
+                      id="auth-name" aria-invalid={field === "name"} aria-describedby={field === "name" ? "field-error" : undefined}
                       name="name"
                       type="text"
                       autoComplete="name"
@@ -150,13 +153,14 @@ export default function LoginPage({ register = false }) {
                       required
                       maxLength={80}
                     />
+                    {problem('name')}
                   </div>
                 )}
 
                 <div>
                   <label htmlFor="auth-email" className="field-label">Email address</label>
                   <input
-                    id="auth-email"
+                    id="auth-email" aria-invalid={field === "email"} aria-describedby={field === "email" ? "field-error" : undefined}
                     name="email"
                     type="email"
                     autoComplete="username"
@@ -164,13 +168,14 @@ export default function LoginPage({ register = false }) {
                     required
                     maxLength={254}
                   />
+                  {problem('email')}
                 </div>
 
                 <div>
                   <label htmlFor="auth-password" className="field-label">Password</label>
                   <div className="relative">
                     <input
-                      id="auth-password"
+                      id="auth-password" aria-invalid={field === "password"} aria-describedby={field === "password" ? "field-error" : undefined}
                       name="password"
                       type={showPwd ? 'text' : 'password'}
                       autoComplete={register ? 'new-password' : 'current-password'}
@@ -189,6 +194,7 @@ export default function LoginPage({ register = false }) {
                       {showPwd ? <EyeOff size={16} aria-hidden /> : <Eye size={16} aria-hidden />}
                     </button>
                   </div>
+                  {problem('password')}
                   {register && (
                     <p className="text-[12px] text-[var(--text-3)] mt-1.5">
                       Use at least 8 characters.
@@ -196,7 +202,7 @@ export default function LoginPage({ register = false }) {
                   )}
                 </div>
 
-                {error && (
+                {error && !field && (
                   <div
                     role="alert"
                     className="flex items-start gap-2.5 p-3 rounded-xl border text-[13px] leading-snug"

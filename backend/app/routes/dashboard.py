@@ -1,35 +1,44 @@
 """
 Dashboard and progress API routes.
 """
-from datetime import datetime, timedelta
-from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 
 from app.routes.auth import CurrentUser
 from app.database.database import get_db
-from app.models.models import Interview, ProgressRecord
+from app.models.models import Interview
 
 router = APIRouter(prefix="/api", tags=["dashboard"])
+
+
+def _completed(user_id: int):
+    return (
+        Interview.user_id == user_id,
+        Interview.status == "completed",
+        Interview.is_demo.isnot(True),
+    )
 
 
 @router.get("/dashboard")
 async def get_dashboard(user: CurrentUser, db: Session = Depends(get_db)):
     """Get dashboard summary data."""
-    total_interviews = db.query(Interview).filter(Interview.status == "completed", Interview.user_id == user.id).count()
+    total_interviews, avg_score, avg_comm, avg_fillers, avg_pace, avg_answer = (
+        db.query(
+            func.count(Interview.id),
+            func.avg(Interview.overall_score),
+            func.avg(Interview.communication_score),
+            func.avg(Interview.filler_rate),
+            func.avg(Interview.words_per_minute),
+            func.avg(Interview.answer_quality_score),
+        ).filter(*_completed(user.id)).one()
+    )
     recent_interviews = (
         db.query(Interview)
-        .filter(Interview.status == "completed", Interview.user_id == user.id)
-        .order_by(Interview.created_at.desc())
+        .filter(*_completed(user.id))
+        .order_by(Interview.created_at.desc(), Interview.id.desc())
         .limit(5)
         .all()
-    )
-
-    avg_score = (
-        db.query(func.avg(Interview.overall_score))
-        .filter(Interview.status == "completed", Interview.user_id == user.id)
-        .scalar()
     )
 
     latest_score = recent_interviews[0].overall_score if recent_interviews else None
@@ -37,25 +46,19 @@ async def get_dashboard(user: CurrentUser, db: Session = Depends(get_db)):
     # Improvement calculation
     improvement = 0
     if len(recent_interviews) >= 2:
-        scores = [i.overall_score for i in recent_interviews if i.overall_score]
+        scores = [i.overall_score for i in recent_interviews if i.overall_score is not None]
         if len(scores) >= 2:
             improvement = round(scores[0] - scores[-1], 1)
 
-    # Average metrics
-    avg_comm = db.query(func.avg(Interview.communication_score)).filter(Interview.status == "completed", Interview.user_id == user.id).scalar()
-    avg_fillers = db.query(func.avg(Interview.filler_rate)).filter(Interview.status == "completed", Interview.user_id == user.id).scalar()
-    avg_pace = db.query(func.avg(Interview.words_per_minute)).filter(Interview.status == "completed", Interview.user_id == user.id).scalar()
-    avg_answer = db.query(func.avg(Interview.answer_quality_score)).filter(Interview.status == "completed", Interview.user_id == user.id).scalar()
-
     return {
         "total_interviews": total_interviews,
-        "average_score": round(avg_score, 1) if avg_score else None,
+        "average_score": round(avg_score, 1) if avg_score is not None else None,
         "latest_score": latest_score,
         "improvement": improvement,
-        "average_communication": round(avg_comm, 1) if avg_comm else None,
-        "average_filler_rate": round(avg_fillers, 2) if avg_fillers else None,
-        "average_pace": round(avg_pace, 1) if avg_pace else None,
-        "average_answer_quality": round(avg_answer, 1) if avg_answer else None,
+        "average_communication": round(avg_comm, 1) if avg_comm is not None else None,
+        "average_filler_rate": round(avg_fillers, 2) if avg_fillers is not None else None,
+        "average_pace": round(avg_pace, 1) if avg_pace is not None else None,
+        "average_answer_quality": round(avg_answer, 1) if avg_answer is not None else None,
         "recent_interviews": [
             {
                 "id": i.id,
@@ -80,12 +83,13 @@ async def get_progress(
     """Get progress tracking data."""
     records = (
         db.query(Interview)
-        .filter(Interview.status == "completed", Interview.user_id == user.id)
-        .order_by(Interview.created_at.asc())
+        .filter(*_completed(user.id))
+        .order_by(Interview.created_at.desc(), Interview.id.desc())
         .limit(limit)
         .all()
     )
 
+    records.reverse()
     if not records:
         return {
             "interviews": [],
@@ -93,10 +97,10 @@ async def get_progress(
             "summary": {},
         }
 
-    scores = [r.overall_score for r in records if r.overall_score]
-    comm_scores = [r.communication_score for r in records if r.communication_score]
+    scores = [r.overall_score for r in records if r.overall_score is not None]
+    comm_scores = [r.communication_score for r in records if r.communication_score is not None]
     filler_rates = [r.filler_rate for r in records if r.filler_rate is not None]
-    answer_scores = [r.answer_quality_score for r in records if r.answer_quality_score]
+    answer_scores = [r.answer_quality_score for r in records if r.answer_quality_score is not None]
 
     # Trends
     overall_trend = _compute_trend(scores)

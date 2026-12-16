@@ -1,8 +1,9 @@
+import useDialogFocus from '../useDialogFocus'
 import { NavLink, Outlet, useLocation, Link } from 'react-router-dom'
 import { Home, Upload, History, TrendingUp, Settings, Sun, Moon, Menu, X, Sparkles, MessagesSquare, Mic } from 'lucide-react'
-import { useTheme } from '../App'
+import { useTheme } from '../theme'
 import { useAuth } from '../account'
-import { useState, useEffect } from 'react'
+import { Suspense, useState, useEffect } from 'react'
 
 const NAV = [
   { to: '/', label: 'Home', icon: Home, end: true },
@@ -32,7 +33,7 @@ function Brand({ compact }) {
           <span className="block text-[15px] font-extrabold tracking-tight text-[var(--text)] leading-none truncate">
             InterviewIQ
           </span>
-          <span className="hidden xl:block text-[9.5px] font-semibold uppercase tracking-[.19em] text-[var(--text-3)] mt-1">
+          <span className="hidden 2xl:block text-[9.5px] font-semibold uppercase tracking-[.19em] text-[var(--text-3)] mt-1">
             Performance Intelligence
           </span>
         </span>
@@ -47,21 +48,16 @@ export default function Layout() {
   const user = auth?.user
   const userInitial = (user?.name || user?.email || 'U').trim().charAt(0).toUpperCase()
   const [open, setOpen] = useState(false)
+  const drawer = useDialogFocus(open, () => setOpen(false))
   const location = useLocation()
 
   // Close the drawer whenever the route changes
   useEffect(() => { setOpen(false) }, [location.pathname])
 
-  // Lock scroll & support Escape key behind the drawer
+  // Lock scroll behind the drawer
   useEffect(() => {
     document.body.style.overflow = open ? 'hidden' : ''
-    if (!open) return () => { document.body.style.overflow = '' }
-    const onKey = (e) => { if (e.key === 'Escape') setOpen(false) }
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.body.style.overflow = ''
-      window.removeEventListener('keydown', onKey)
-    }
+    return () => { document.body.style.overflow = '' }
   }, [open])
 
   const toggleTheme = () => setPreference(dark ? 'light' : 'dark')
@@ -77,7 +73,7 @@ export default function Layout() {
       <div className="noir-grid" aria-hidden />
 
       <header className="sticky top-0 z-40 px-3 sm:px-5 pt-3 sm:pt-4 pb-2">
-        <nav aria-label="Primary" className="nav-pill mx-auto max-w-[1180px] flex items-center gap-2 pl-3 pr-2 py-1.5 sm:pl-4 sm:pr-2.5">
+        <nav aria-label="Primary" className="nav-pill mx-auto max-w-[1320px] flex items-center gap-2 pl-3 pr-2 py-1.5 sm:pl-4 sm:pr-2.5">
           <Brand />
 
           {/* Inline navigation — desktop */}
@@ -134,7 +130,7 @@ export default function Layout() {
                 >
                   {userInitial}
                 </span>
-                <span className="hidden xl:inline text-[12px] font-semibold text-[var(--text-2)] max-w-[96px] truncate">
+                <span className="hidden 2xl:inline text-[12px] font-semibold text-[var(--text-2)] max-w-[96px] truncate">
                   {user.name || user.email}
                 </span>
               </Link>
@@ -155,7 +151,7 @@ export default function Layout() {
 
       <main id="main-content" tabIndex={-1} className="relative z-10 flex-1 min-w-0 outline-none">
         <div className="w-full max-w-[1180px] mx-auto px-4 sm:px-6 lg:px-8 pt-4 pb-24 lg:pt-8 lg:pb-20">
-          <Outlet />
+          <Suspense fallback={<p role="status">Loading…</p>}><Outlet /></Suspense>
         </div>
       </main>
 
@@ -187,7 +183,7 @@ export default function Layout() {
 
       {/* Slide-in menu — small & tablet screens */}
       <div
-        id="mobile-nav-drawer"
+        id="mobile-nav-drawer" ref={drawer}
         role="dialog"
         aria-modal="true"
         aria-label="Navigation menu"
@@ -208,7 +204,7 @@ export default function Layout() {
               type="button"
               onClick={() => setOpen(false)}
               className="w-10 h-10 inline-flex items-center justify-center rounded-full text-[var(--text-2)] hover:bg-[var(--accent-bg-2)] hover:text-[var(--text)] transition-colors cursor-pointer"
-              aria-label="Close menu"
+              aria-label="Close menu" data-initial-focus
             >
               <X size={18} aria-hidden />
             </button>

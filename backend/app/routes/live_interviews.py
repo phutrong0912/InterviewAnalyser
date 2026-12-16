@@ -14,7 +14,7 @@ from typing import Literal, Optional
 from hashlib import sha256
 from pathlib import Path
 from tempfile import NamedTemporaryFile
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field
@@ -544,13 +544,17 @@ async def get_model_info():
 
 
 @router.get("")
-async def list_sessions(user: CurrentUser, db: Session = Depends(get_db)):
+async def list_sessions(
+    user: CurrentUser, db: Session = Depends(get_db),
+    skip: int = Query(0, ge=0), limit: int = Query(50, ge=1, le=100),
+):
     """List recent completed live sessions for history views."""
     sessions = (
         db.query(LiveInterviewSession)
         .filter(LiveInterviewSession.status == "completed", LiveInterviewSession.user_id == user.id)
-        .order_by(LiveInterviewSession.created_at.desc())
-        .limit(50)
+        .order_by(LiveInterviewSession.created_at.desc(), LiveInterviewSession.id.desc())
+        .offset(skip)
+        .limit(limit)
         .all()
     )
     return {
