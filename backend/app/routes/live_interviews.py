@@ -21,6 +21,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import flag_modified
 
+from app.routes.career import owned
+from app.services.career import interview_pool, follow_up
 from app.routes.auth import CurrentUser, current_user
 from app.database.database import DATABASE_DIR, get_db
 from app.models.models import LiveInterviewSession
@@ -45,6 +47,7 @@ _RECORD_MARKER = "_recorded"
 # ---------------------------------------------------------------------------
 
 class LiveStartRequest(BaseModel):
+    cv_id: str | None = Field(None, pattern="^[a-f0-9]{32}$")
     total_questions: int = Field(default=6, ge=1, le=40)
     categories: Optional[list[str]] = None
     difficulty: Optional[Literal["Easy", "Medium", "Hard"]] = None
@@ -71,6 +74,7 @@ class AnswerRequest(BaseModel):
 
 
 class AnswerResponse(BaseModel):
+    follow_up: dict | None = None
     """Record acknowledgement. Per-answer scores are NOT computed here — all
     evaluation happens once, in /finish, after the last question."""
     recorded: bool = True
@@ -160,15 +164,27 @@ class ScoredAnswerResponse(BaseModel):
 # Endpoints
 # ---------------------------------------------------------------------------
 
+@router.get("/cv-dataset/{key}")
+def cv_dataset(key: str, user: CurrentUser, language: Literal["en-US", "vi-VN"] = "en-US", db: Session = Depends(get_db)):
+    row = owned(db, user, key)
+    return {**metadata(interview_pool(row, language)), "source": "cv", "label": row.label}
+
+
+def metadata(questions):
+    return {
+        "available": bool(questions),
+        "total_questions": len(questions),
+        "categories": sorted({q["category"] for q in questions}),
+        "filters": [{"category": q["category"], "difficulty": q["difficulty"]} for q in questions],
+    }
+
+
 @router.get("/dataset")
 async def get_dataset_info(language: Literal["en-US", "vi-VN"] = "en-US", db: Session = Depends(get_db)):
     """Dataset metadata for the live interview start screen."""
     questions = active_questions(db, language)
     return {
-        "available": len(questions) > 0,
-        "total_questions": len(questions),
-        "categories": sorted({q["category"] for q in questions}),
-        "filters": [{"category": q["category"], "difficulty": q["difficulty"]} for q in questions],
+        **metadata(questions),
         "source": "mock_interview_dataset_test.csv" if language == "en-US" and ds.load_dataset() else "built-in",
     }
 
@@ -249,8 +265,10 @@ async def synthesize_question_audio(req: TtsRequest):
 async def start_session(req: LiveStartRequest, user: CurrentUser, db: Session = Depends(get_db)):
     """Create a live session and return its dataset-selected questions."""
     categories = {category.casefold() for category in req.categories or []}
+    available = (interview_pool(owned(db, user, req.cv_id), req.language)
+                 if req.cv_id else active_questions(db, req.language))
     pool = [
-        q for q in active_questions(db, req.language)
+        q for q in available
         if (not categories or q["category"].casefold() in categories)
         and (not req.difficulty or q["difficulty"].casefold() == req.difficulty.casefold())
     ]
@@ -344,10 +362,12 @@ async def submit_answer(session_id: int, req: AnswerRequest, user: CurrentUser, 
     session.results = results
     session.duration_s = sum(r.get("duration_s", 0) for r in results)
 
+    next_prompt = follow_up(session, req.question_id, req.transcript)
     flag_modified(session, "results")
     db.commit()
 
     return AnswerResponse(
+        follow_up=next_prompt,
         recorded=True,
         question_id=req.question_id,
         answered_count=len(results),
