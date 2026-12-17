@@ -168,19 +168,14 @@ def compute_relevance_score(qa_analyses: List[Dict], content: Dict) -> float:
     return round(min(100, prof_score + sentiment * 10), 1)
 
 
-def compute_nonverbal_score(video_analysis: Dict) -> float:
+def compute_nonverbal_score(video_analysis: Dict) -> Optional[float]:
     """Compute non-verbal/visual presentation score."""
-    face_vis = video_analysis.get("face_visibility", 70)
-    camera_pres = video_analysis.get("camera_presence", 70)
-    head_mov = video_analysis.get("head_movement_score", 70)
-    framing = video_analysis.get("framing_score", 70)
-
-    score = (
-        face_vis * 0.30 +
-        camera_pres * 0.30 +
-        head_mov * 0.20 +
-        framing * 0.20
-    )
+    weights = {"face_visibility": 0.30, "camera_presence": 0.30,
+               "head_movement_score": 0.20, "framing_score": 0.20}
+    measured = {k: w for k, w in weights.items() if video_analysis.get(k) is not None}
+    if not measured:
+        return None
+    score = sum(video_analysis[k] * w for k, w in measured.items()) / sum(measured.values())
     return round(min(100, max(0, score)), 1)
 
 
@@ -295,7 +290,7 @@ def generate_coaching_feedback(
         strengths.append("No significant pauses - speech flows naturally")
 
     # Non-verbal
-    if video_analysis.get("face_visibility", 0) < 50:
+    if video_analysis.get("face_visibility", 100) < 50:
         improvements.append("Ensure face is visible and well-lit on camera")
 
     if video_analysis.get("excessive_movement", False):

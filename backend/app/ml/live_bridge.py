@@ -12,6 +12,8 @@ remains the sole source of truth. The ML prediction is additive
 transparency — it never replaces or silently overrides the rule score.
 """
 
+import math
+from pathlib import Path
 import os
 import json
 import logging
@@ -45,8 +47,15 @@ def _load() -> Optional[Dict[str, Any]]:
             config_path = os.path.join(MODEL_DIR, "feature_config.json")
 
             if not all(os.path.exists(p) for p in (model_path, scaler_path, config_path)):
-                logger.info("Live ML bridge: trained model artifacts not found — disabled")
-                _state = {"available": False, "reason": "artifacts_missing"}
+                # Raw linear coefficients include StandardScaler's affine transform.
+                config = json.loads(Path(__file__).with_name("practice_ridge.json").read_text())
+                names = config["feature_names"]
+                from app.ml.answer_features import FEATURE_NAMES
+                if not names or not set(names).issubset(FEATURE_NAMES) or len(names) != len(config["weights"]):
+                    raise ValueError("Invalid practice model features")
+                if not all(math.isfinite(x) for x in [*config["weights"], config["intercept"]]):
+                    raise ValueError("Invalid practice model parameters")
+                _state = {"available": True, "practice": True, "config": config, "feature_names": names}
                 return _state
 
             with open(config_path, "r", encoding="utf-8") as f:
@@ -88,16 +97,17 @@ def predict_answer_score(
         return {"available": False, "predicted_score": None, "model_version": None, "model_type": None}
 
     try:
-        import pandas as pd
         names = state["feature_names"]
-        # Named DataFrame avoids sklearn's "feature names" warning and pins
-        # column order to the trained config.
-        X = pd.DataFrame(
-            [[float(features.get(n, 0.0) or 0.0) for n in names]],
-            columns=names,
-        )
-        Xs = state["scaler"].transform(X)
-        raw = float(state["model"].predict(Xs)[0])
+        values = [float(features.get(n, 0.0) or 0.0) for n in names]
+        if state.get("practice"):
+            cfg = state["config"]
+            raw = cfg["intercept"] + sum(w * x for w, x in zip(cfg["weights"], values))
+        else:
+            import pandas as pd
+            X = pd.DataFrame([values], columns=names)
+            raw = float(state["model"].predict(state["scaler"].transform(X))[0])
+        if not math.isfinite(raw):
+            raise ValueError("Non-finite prediction")
         return {
             "available": True,
             "predicted_score": round(max(0.0, min(100.0, raw)), 1),
@@ -117,6 +127,7 @@ def model_info() -> Dict[str, Any]:
     cfg = state["config"]
     return {
         "available": True,
+        "practice_baseline": bool(state.get("practice")),
         "model_type": cfg.get("model_type"),
         "model_version": cfg.get("model_version"),
         "trained_rows": cfg.get("trained_rows"),

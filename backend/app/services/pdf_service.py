@@ -122,7 +122,7 @@ def generate_pdf_report(interview_data: Dict[str, Any], output_path: str) -> Opt
             ['Vocabulary', str(interview.get('vocabulary_score', 0) or 0), ''],
             ['Relevance', str(interview.get('relevance_score', 0) or 0), ''],
             ['Professionalism', str(interview.get('professionalism_score', 0) or 0), ''],
-            ['Visual Presentation', str(interview.get('nonverbal_score', 0) or 0), ''],
+            ['Visual Presentation', str(interview['nonverbal_score']) if interview.get('nonverbal_score') is not None else 'N/A', ''],
         ]
 
         table = Table(score_data, colWidths=[150, 80, 80])

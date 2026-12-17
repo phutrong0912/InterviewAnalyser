@@ -46,8 +46,14 @@ function captionFor(key, d) {
       return d.vocabulary_diversity != null ? `Vocabulary diversity ${d.vocabulary_diversity.toFixed(2)}` : 'Range of expression measured'
     case 'relevance_score':
       return 'Answer relevance to the questions asked'
-    case 'nonverbal_score':
+    case 'nonverbal_score': {
+      const vision = d.nonverbal_detail
+      if (vision?.analyzed_frames > 0 && vision.frames_with_face != null) {
+        return `${vision.method === 'opencv' ? 'OpenCV' : 'MediaPipe'} · Face detected in ${vision.frames_with_face}/${vision.analyzed_frames} sampled frames`
+      }
+      if (vision && !vision.analyzed_frames) return 'No frames analyzed'
       return d.face_visibility != null ? `Face visible ${Math.round(d.face_visibility)}% of the time` : 'Observable camera presence'
+    }
     default:
       return ''
   }
@@ -231,7 +237,7 @@ export default function InterviewReport() {
     { subject: 'Fluency', score: S.fluency_score ?? 0 },
     { subject: 'Pace', score: S.speaking_pace_score ?? 0 },
     { subject: 'Vocabulary', score: S.vocabulary_score ?? 0 },
-    { subject: 'Delivery', score: S.nonverbal_score ?? 0 },
+    ...(S.nonverbal_score == null ? [] : [{ subject: 'Delivery', score: S.nonverbal_score }]),
   ]
   const behavioral = qa.some((q) => q.category === 'behavioral')
   const inProgress = d.status === 'processing'

@@ -8,7 +8,7 @@ ENV PYTHONUNBUFFERED=1 \
 
 # System dependencies (ffmpeg + ffprobe for audio/video processing)
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg \
+    ffmpeg libgl1 libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app/backend

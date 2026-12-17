@@ -121,7 +121,9 @@ async def root():
 
 @app.api_route("/api/health", methods=["GET", "HEAD"])
 async def health_check():
-    return {"status": "healthy", "app": "InterviewIQ", "version": "1.0.0"}
+    from app.services.vision_service import detector_ready
+    return {"status": "healthy", "app": "InterviewIQ", "version": "1.0.0",
+            "opencv_face_detector": detector_ready()}
 
 
 @app.get("/api/model/info")

@@ -48,6 +48,8 @@ def test_live_interview_full_flow_and_history(app_client):
     assert fin.status_code == 200
     rep = fin.json()
     assert rep["overall_score"] is not None and len(rep["results"]) == 1
+    assert rep["results"][0]["ml_prediction"]["available"]
+    assert c.get(f"/api/live-interviews/{sid}/report").json()["results"] == rep["results"]
 
     hist = c.get("/api/live-interviews")
     assert hist.status_code == 200

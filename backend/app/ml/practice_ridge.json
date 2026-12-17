@@ -1,0 +1,22 @@
+{
+  "model_version": "practice-en-1",
+  "model_type": "Ridge",
+  "trained_rows": 30,
+  "feature_names": [
+    "semantic_similarity",
+    "ref_bigram_coverage",
+    "question_term_coverage",
+    "question_similarity",
+    "structure_score"
+  ],
+  "label_source": "Illustrative English answers, provisional labels (20/55/90)",
+  "split": "Training only; no independent validation",
+  "weights": [
+    37.913523599636896,
+    23.306147418256383,
+    18.321542301528286,
+    -49.11326576077697,
+    1.017442581823913
+  ],
+  "intercept": -10.140136463271745
+}

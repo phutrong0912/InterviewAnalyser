@@ -55,8 +55,18 @@ Analyze mock interviews two ways:
    microphone; each spoken answer is transcribed in the browser and scored
    against graded reference answers, ending in a full session report.
 
-Both workflows are backed by an ML answer-scoring model trained on graded
-interview answers (see [ML pipeline](#ml-pipeline)).
+Video reports sample up to 30 frames in the first minute with OpenCV. Check
+`/api/health` for detector readiness and `nonverbal_detail` for measured frame
+counts. Missing video measurements are excluded from the rubric.
+
+English Live reports show a separate ML estimate. The original 750-row
+artifacts take precedence when installed. Without them, the app uses the
+bundled practice-en-1 Ridge baseline trained on 30 illustrative responses
+to ten English questions. Its labels are provisional and it has no validation
+metrics. The historical report below does not describe this baseline.
+Run `.venv/bin/python -m training.train_live_baseline` to regenerate the JSON
+and inspect `/api/live-interviews/model-info` for the active model.
+Vietnamese and English final scores continue to use the rubric.
 
 ## Project structure
 

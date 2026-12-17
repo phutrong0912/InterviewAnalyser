@@ -17,3 +17,4 @@ gTTS>=2.5.0
 
 pypdf>=7.4,<8
 defusedxml>=0.7.1
+opencv-python-headless==4.11.0.86

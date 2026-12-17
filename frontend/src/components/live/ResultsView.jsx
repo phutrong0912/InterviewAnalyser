@@ -98,6 +98,13 @@ export default function ResultsView({ report, onRestart }) {
                 <div className="p-4 rounded-xl border" style={{ borderColor: 'var(--border-2)', background: 'var(--surface-2)' }}>
                   <p className="kicker mb-2">Your answer</p>
                   <p className="text-[13px] text-[var(--text-2)] leading-relaxed">{r.candidate_answer || <span className="italic text-[var(--text-3)]">(no answer captured)</span>}</p>
+                  {r.ml_prediction?.available && Number.isFinite(r.ml_prediction.predicted_score) && (
+                    <p className="mt-3 text-xs text-[var(--text-2)]">
+                      {r.ml_prediction.model_type} · {r.ml_prediction.predicted_score}/100
+                      {r.ml_prediction.model_version === 'practice-en-1' ? ' · Experimental baseline (30 examples)' : ' · ML estimate'}
+                      {' · Excluded from final score'}
+                    </p>
+                  )}
                   {r.audio_url && <audio className="mt-2 w-full" controls preload="none" src={apiUrl(r.audio_url)} aria-label={`Playback for answer ${i + 1}`} />}
                 </div>
                 <div className="p-4 rounded-xl border" style={{ borderColor: 'rgba(194,20,79,.25)', background: 'var(--accent-bg)' }}>

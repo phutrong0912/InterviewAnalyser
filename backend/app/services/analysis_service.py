@@ -175,11 +175,7 @@ def analyze_interview(video_path: str, is_demo: bool = False, context: Optional[
             video_analysis = analyze_video_nonverbal(video_path, duration)
         except Exception as e:
             logger.warning(f"Video analysis failed: {e}")
-            video_analysis = {
-                "face_visibility": 65, "camera_presence": 65,
-                "head_movement_score": 70, "framing_score": 65,
-                "excessive_movement": False, "method": "fallback"
-            }
+            video_analysis = {"method": "unavailable", "analyzed_frames": 0}
         result["video_analysis"] = video_analysis
 
         on_stage(7)
@@ -196,7 +192,8 @@ def analyze_interview(video_path: str, is_demo: bool = False, context: Optional[
         )
         vocabulary_score = compute_vocabulary_score(content_analysis, speech_analysis)
         relevance_score = compute_relevance_score(qa_analyses, content_analysis)
-        nonverbal_score = compute_nonverbal_score(video_analysis)
+        measured = video_analysis.get("analyzed_frames", 0) > 0
+        nonverbal_score = compute_nonverbal_score(video_analysis) if measured else None
 
         scores = {
             "communication_score": communication_score,
@@ -218,7 +215,7 @@ def analyze_interview(video_path: str, is_demo: bool = False, context: Optional[
         # 9. ML prediction
         logger.info("Step 9: ML prediction...")
         ml_features = extract_features(speech_analysis, calibrated_content, qa_analyses, video_analysis)
-        ml_result = predict(ml_features)
+        ml_result = predict(ml_features) if measured else {}
         result["ml_prediction"] = ml_result
 
         # Combine rule-based rubric (authoritative) with ML reference score

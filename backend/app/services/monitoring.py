@@ -7,7 +7,7 @@ import os
 import shutil
 
 from app.ml import live_bridge, predict
-from app.services import speech_service
+from app.services import speech_service, vision_service
 
 OPERATIONS = {
     "/api/interviews/{interview_id}/analyze": "Video analysis",
@@ -47,12 +47,8 @@ def snapshot():
              "mean_seconds": round(total / n, 3) if n else None}
             for name, (n, failed, total) in _totals.items()
         ]
-    live_state = live_bridge._state
-    live = _model_status(live_bridge.MODEL_DIR,
-                         ["interview_model.pkl", "interview_scaler.pkl", "feature_config.json"],
-                         live_state and live_state.get("available"))
-    if live_state is not None and not live_state.get("available"):
-        live = "Rule-based fallback"
+    info = live_bridge.model_info()
+    live = "Loaded" if info["available"] else "Rule-based fallback"
     video = _model_status(predict.MODEL_DIR, ["model.pkl", "scaler.pkl", "feature_names.json"],
                           predict._model is not None)
     whisper = "Loaded" if speech_service._models else (
@@ -63,7 +59,9 @@ def snapshot():
         "engines": [
             {"name": "Whisper", "status": whisper, "detail": "Model setting · " + os.path.basename(os.getenv("WHISPER_MODEL") or "Auto")},
             {"name": "Video scoring", "status": video, "detail": "Video analysis model"},
-            {"name": "Live scoring", "status": live, "detail": "Optional ML scoring bridge"},
+            {"name": "Live scoring", "status": live, "detail": info.get("model_version", "Optional ML scoring bridge")},
+            {"name": "Computer Vision", "status": "Loaded" if vision_service.detector_ready() else "Unavailable",
+             "detail": "OpenCV face detector"},
             {"name": "FFmpeg", "status": "On PATH" if shutil.which("ffmpeg") else "Not on PATH",
              "detail": "System binary only. A bundled binary may also be available."},
         ],
