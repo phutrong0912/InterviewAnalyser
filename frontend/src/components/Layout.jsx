@@ -122,7 +122,7 @@ export default function Layout() {
             {user && (
               <Link
                 to="/settings"
-                className="hidden sm:inline-flex items-center gap-2 p-1 2xl:pl-1 2xl:pr-3 h-9 rounded-full border border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-3)] transition-colors shrink-0"
+                className="hidden sm:inline-flex items-center justify-center w-9 h-9 p-1 rounded-full border border-[var(--border)] bg-[var(--surface-2)] hover:border-[var(--border-strong)] hover:bg-[var(--surface-3)] transition-colors shrink-0"
                 title={`Signed in as ${user.name || user.email}`}
                 aria-label={`Account settings for ${user.name || user.email}`}
               >
@@ -132,9 +132,6 @@ export default function Layout() {
                   aria-hidden
                 >
                   {userInitial}
-                </span>
-                <span className="hidden 2xl:inline text-[12px] font-semibold text-[var(--text-2)] max-w-[96px] truncate">
-                  {user.name || user.email}
                 </span>
               </Link>
             )}
