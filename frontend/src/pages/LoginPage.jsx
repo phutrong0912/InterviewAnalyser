@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Link, Navigate, useLocation } from 'react-router-dom'
+import { Link, Navigate } from 'react-router-dom'
 import {
   Eye, EyeOff, AlertCircle, ArrowRight,
   Mic, Video, MessagesSquare, Sun, Moon, ShieldCheck,
@@ -19,14 +19,12 @@ export default function LoginPage({ register = false }) {
   const { user, setUser } = useAuth()
   const { dark, setPreference } = useTheme()
   const { t } = useLanguage()
-  const { state } = useLocation()
   const [busy, setBusy] = useState(false)
   const [showPwd, setShowPwd] = useState(false)
   const [error, setError] = useState('')
   const field = /email/i.test(error) && !/password/i.test(error) ? 'email' : /password/i.test(error) ? 'password' : /name/i.test(error) ? 'name' : null
   const problem = name => field === name && <p id="field-error" role="alert" className="text-sm text-[var(--error)]">{error}</p>
-  const from = state?.from
-  if (user) return <Navigate to={from || '/'} replace />
+  if (user) return <Navigate to="/" replace />
 
   const ThemeIcon = dark ? Sun : Moon
 
@@ -241,7 +239,6 @@ export default function LoginPage({ register = false }) {
                 <Link
                   className="font-bold text-[var(--accent)] hover:underline inline-flex items-center gap-1"
                   to={register ? '/login' : '/register'}
-                  state={state}
                 >
                   {register ? 'Sign in' : 'Create an account'}
                   <ArrowRight size={13} aria-hidden />
